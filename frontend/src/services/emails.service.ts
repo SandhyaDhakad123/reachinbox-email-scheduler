@@ -1,0 +1,119 @@
+import type {
+  EmailRecord,
+  EmailSearchDocument,
+  PaginatedEmailRecords,
+  SearchFilters,
+} from "../types/api";
+import { getMockEmailRecords } from "../mocks/mock-data";
+import { isMockModeEnabled } from "../utils/mode";
+import { type RequestConfig } from "./api-client";
+import { getSenders } from "./senders.service";
+import { searchEmails } from "./search.service";
+
+function searchDocumentToEmailRecord(
+  job: EmailSearchDocument,
+  sender?: Awaited<ReturnType<typeof getSenders>>[number],
+): EmailRecord {
+  return {
+    id: job.emailJobId,
+    campaignId: job.campaignId,
+    senderId: job.senderId,
+    senderName: sender?.displayName ?? "Test sender",
+    senderEmail: job.senderEmail,
+    recipientEmail: job.recipientEmail,
+    subject: job.subject,
+    body: job.body,
+    originalScheduledAt: job.scheduledAt,
+    scheduledAt: job.scheduledAt,
+    sentAt: job.sentAt,
+    status: job.status,
+    attemptCount: 0,
+    lastError: null,
+    etherealPreviewUrl: null,
+  };
+}
+
+function matchesSearchFilters(
+  email: EmailRecord,
+  filters: SearchFilters,
+): boolean {
+  const scheduledAt = new Date(email.scheduledAt);
+  return (
+    (!filters.status || email.status === filters.status) &&
+    (!filters.statuses || filters.statuses.includes(email.status)) &&
+    (!filters.senderId || email.senderId === filters.senderId) &&
+    (!filters.subject || email.subject.toLowerCase().includes(filters.subject.toLowerCase())) &&
+    (!filters.body || email.body.toLowerCase().includes(filters.body.toLowerCase())) &&
+    (!filters.recipientEmail ||
+      email.recipientEmail.toLowerCase() === filters.recipientEmail.toLowerCase()) &&
+    (!filters.scheduledFrom ||
+      scheduledAt >= new Date(filters.scheduledFrom)) &&
+    (!filters.scheduledTo ||
+      scheduledAt <= new Date(filters.scheduledTo))
+  );
+}
+
+export async function searchEmailRecords(
+  filters: SearchFilters,
+  config?: RequestConfig,
+): Promise<PaginatedEmailRecords> {
+  const page = filters.page ?? 1;
+  const pageSize = filters.pageSize ?? 20;
+  if (isMockModeEnabled) {
+    const records = getMockEmailRecords()
+      .filter((email) => matchesSearchFilters(email, filters))
+      .sort((left, right) => {
+        const leftValue =
+          filters.sortBy === "subject"
+            ? left.subject.toLowerCase()
+            : filters.sortBy === "sentAt"
+              ? left.sentAt ?? ""
+              : left.scheduledAt;
+        const rightValue =
+          filters.sortBy === "subject"
+            ? right.subject.toLowerCase()
+            : filters.sortBy === "sentAt"
+              ? right.sentAt ?? ""
+              : right.scheduledAt;
+        const order = filters.sortOrder === "asc" ? 1 : -1;
+        return leftValue.localeCompare(rightValue) * order;
+      });
+    const start = (page - 1) * pageSize;
+    return {
+      items: records.slice(start, start + pageSize),
+      total: records.length,
+      page,
+      pageSize,
+    };
+  }
+
+  const [results, senders] = await Promise.all([
+    searchEmails(filters, config),
+    getSenders(config),
+  ]);
+  const senderById = new Map(senders.map((sender) => [sender.id, sender]));
+  return {
+    ...results,
+    items: results.items.map((document) =>
+      searchDocumentToEmailRecord(
+        document,
+        senderById.get(document.senderId),
+      ),
+    ),
+  };
+}
+
+export async function getRecentEmailRecords(
+  config?: RequestConfig,
+): Promise<EmailRecord[]> {
+  const result = await searchEmailRecords(
+    {
+      page: 1,
+      pageSize: 5,
+      sortBy: "updatedAt",
+      sortOrder: "desc",
+    },
+    config,
+  );
+  return result.items;
+}

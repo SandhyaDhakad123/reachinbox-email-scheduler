@@ -1,0 +1,221 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  PROCESSING
+  PAUSED
+  COMPLETED
+  FAILED
+  CANCELLED
+
+  @@map("campaign_status")
+}
+
+enum EmailJobStatus {
+  SCHEDULED
+  PROCESSING
+  DEFERRED
+  SENT
+  FAILED
+  RECONCILIATION_REQUIRED
+  CANCELLED
+
+  @@map("email_job_status")
+}
+
+enum SlackConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+
+  @@map("slack_connection_status")
+}
+
+enum SlackNotificationType {
+  SIMULATED_DELIVERY_SUCCESS
+  SIMULATED_DELIVERY_FAILURE
+  RECONCILIATION_REQUIRED
+  TEST_CAMPAIGN_COMPLETED
+
+  @@map("slack_notification_type")
+}
+
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+  RECONCILIATION_REQUIRED
+
+  @@map("outbox_event_status")
+}
+
+enum SendAttemptStatus {
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  RECONCILIATION_REQUIRED
+
+  @@map("send_attempt_status")
+}
+
+model User {
+  id              String           @id @default(cuid())
+  googleAccountId String           @unique @map("google_account_id")
+  email           String           @unique
+  name            String
+  avatarUrl       String?          @map("avatar_url")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  senders         Sender[]
+  campaigns       Campaign[]
+  emailJobs       EmailJob[]
+  slackConnection SlackConnection?
+
+  @@map("users")
+}
+
+model Sender {
+  id                  String     @id @default(cuid())
+  ownerUserId         String     @map("owner_user_id")
+  displayName         String     @map("display_name")
+  emailAddress        String     @map("email_address")
+  smtpUsername        String     @map("smtp_username")
+  /// A locator for a secret manager entry; never store the SMTP password here.
+  smtpCredentialRef   String     @map("smtp_credential_ref")
+  hourlyLimit         Int        @default(100) @map("hourly_limit")
+  minimumDelaySeconds Int        @default(0) @map("minimum_delay_seconds")
+  isActive            Boolean    @default(true) @map("is_active")
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner               User       @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  campaigns           Campaign[] @relation("CampaignSender")
+  emailJobs           EmailJob[] @relation("EmailJobSender")
+
+  @@unique([id, ownerUserId], map: "senders_id_owner_user_id_key")
+  @@unique([ownerUserId, emailAddress], map: "senders_owner_user_id_email_address_key")
+  @@index([ownerUserId, isActive], map: "senders_owner_user_id_is_active_idx")
+  @@map("senders")
+}
+
+model Campaign {
+  id                        String         @id @default(cuid())
+  ownerUserId               String         @map("owner_user_id")
+  senderId                  String         @map("sender_id")
+  subject                   String
+  body                      String         @db.Text
+  startAt                   DateTime       @map("start_at") @db.Timestamptz(3)
+  delayBetweenEmailsSeconds Int            @default(0) @map("delay_between_emails_seconds")
+  hourlyLimit               Int            @map("hourly_limit")
+  totalRecipientCount       Int            @map("total_recipient_count")
+  status                    CampaignStatus @default(DRAFT)
+  idempotencyKey            String?        @map("idempotency_key")
+  createdAt                 DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner                     User           @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sender                    Sender         @relation("CampaignSender", fields: [senderId, ownerUserId], references: [id, ownerUserId], onDelete: Restrict, onUpdate: Cascade)
+  emailJobs                 EmailJob[]
+
+  @@unique([id, ownerUserId], map: "campaigns_id_owner_user_id_key")
+  @@unique([ownerUserId, idempotencyKey], map: "campaigns_owner_user_id_idempotency_key_key")
+  @@index([ownerUserId, status, startAt], map: "campaigns_owner_user_id_status_start_at_idx")
+  @@map("campaigns")
+}
+
+model EmailJob {
+  id                  String         @id @default(cuid())
+  ownerUserId         String         @map("owner_user_id")
+  campaignId          String         @map("campaign_id")
+  senderId            String         @map("sender_id")
+  recipientEmail      String         @map("recipient_email")
+  subject             String
+  body                String         @db.Text
+  originalScheduledAt DateTime       @map("original_scheduled_at") @db.Timestamptz(3)
+  scheduledAt         DateTime       @map("scheduled_at") @db.Timestamptz(3)
+  sentAt              DateTime?      @map("sent_at") @db.Timestamptz(3)
+  deliverySlotAt      DateTime?      @map("delivery_slot_at") @db.Timestamptz(3)
+  status              EmailJobStatus @default(SCHEDULED)
+  queueJobId          String?        @unique @map("queue_job_id")
+  idempotencyKey      String         @unique @map("idempotency_key")
+  sequenceNumber      Int            @map("sequence_number")
+  attemptCount        Int            @default(0) @map("attempt_count")
+  lastError           String?        @map("last_error") @db.Text
+  smtpMessageId       String?        @map("smtp_message_id")
+  etherealPreviewUrl  String?        @map("ethereal_preview_url")
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner               User           @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  campaign            Campaign       @relation(fields: [campaignId, ownerUserId], references: [id, ownerUserId], onDelete: Restrict, onUpdate: Cascade)
+  sender              Sender         @relation("EmailJobSender", fields: [senderId, ownerUserId], references: [id, ownerUserId], onDelete: Restrict, onUpdate: Cascade)
+  sendAttempts        SendAttempt[]
+
+  @@unique([campaignId, sequenceNumber], map: "email_jobs_campaign_id_sequence_number_key")
+  @@index([ownerUserId, status, scheduledAt], map: "email_jobs_owner_user_id_status_scheduled_at_idx")
+  @@index([ownerUserId, status, sentAt], map: "email_jobs_owner_user_id_status_sent_at_idx")
+  @@index([status, scheduledAt], map: "email_jobs_status_scheduled_at_idx")
+  @@index([senderId, status, scheduledAt], map: "email_jobs_sender_id_status_scheduled_at_idx")
+  @@index([senderId, status, deliverySlotAt], map: "email_jobs_sender_id_status_delivery_slot_at_idx")
+  @@map("email_jobs")
+}
+
+model SlackConnection {
+  id                   String                @id @default(cuid())
+  ownerUserId          String                @unique @map("owner_user_id")
+  workspaceId          String                @map("workspace_id")
+  workspaceName        String?               @map("workspace_name")
+  channelId            String                @map("channel_id")
+  /// Persist only application-encrypted OAuth token ciphertext.
+  oauthTokenCiphertext String                @map("oauth_token_ciphertext")
+  status               SlackConnectionStatus @default(CONNECTED)
+  connectedAt          DateTime?             @map("connected_at") @db.Timestamptz(3)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner                User                  @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("slack_connections")
+}
+
+model OutboxEvent {
+  id                  String            @id @default(cuid())
+  eventType           String            @map("event_type")
+  relatedEntityId     String            @map("related_entity_id")
+  idempotencyKey      String?           @unique @map("idempotency_key")
+  payload             Json              @db.JsonB
+  status              OutboxEventStatus @default(PENDING)
+  attemptCount        Int               @default(0) @map("attempt_count")
+  lastError           String?           @map("last_error") @db.Text
+  processingStartedAt DateTime?         @map("processing_started_at") @db.Timestamptz(3)
+  availableAt         DateTime          @default(now()) @map("available_at") @db.Timestamptz(3)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt         DateTime?         @map("processed_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt], map: "outbox_events_status_created_at_idx")
+  @@index([status, processingStartedAt], map: "outbox_events_status_processing_started_at_idx")
+  @@index([eventType, status, availableAt, createdAt], map: "outbox_events_type_status_available_at_created_at_idx")
+  @@index([relatedEntityId, createdAt], map: "outbox_events_related_entity_id_created_at_idx")
+  @@map("outbox_events")
+}
+
+model SendAttempt {
+  id            String            @id @default(cuid())
+  emailJobId    String            @map("email_job_id")
+  attemptNumber Int               @map("attempt_number")
+  status        SendAttemptStatus @default(PROCESSING)
+  startedAt     DateTime          @default(now()) @map("started_at") @db.Timestamptz(3)
+  completedAt   DateTime?         @map("completed_at") @db.Timestamptz(3)
+  smtpMessageId String?           @map("smtp_message_id")
+  errorDetails  String?           @map("error_details") @db.Text
+  emailJob      EmailJob          @relation(fields: [emailJobId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([emailJobId, attemptNumber], map: "send_attempts_email_job_id_attempt_number_key")
+  @@index([emailJobId, startedAt], map: "send_attempts_email_job_id_started_at_idx")
+  @@map("send_attempts")
+}

@@ -1,0 +1,57 @@
+{
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "prisma:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:studio": "prisma studio",
+    "db:verify": "tsx src/scripts/verify-database.ts",
+    "seed:local": "tsx src/scripts/seed-local.ts",
+    "worker": "tsx src/worker.ts",
+    "worker:dev": "tsx watch src/worker.ts",
+    "test:simulated-email": "tsx --test src/services/simulated-email.service.test.ts",
+    "verify:scheduler": "tsx src/scripts/verify-scheduler.ts",
+    "verify:phase5": "tsx src/scripts/verify-phase5.ts",
+    "verify:phase6": "tsx src/scripts/verify-phase6.ts",
+    "search:reindex": "tsx src/scripts/reindex-email-search.ts",
+    "verify:phase7": "tsx src/scripts/verify-phase7.ts",
+    "verify:phase8": "tsx src/scripts/verify-phase8.ts",
+    "verify:phase9": "tsx src/scripts/verify-phase9.ts"
+  },
+  "dependencies": {
+    "@elastic/elasticsearch": "8.19.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "bullmq": "^6.7.10",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-session": "1.19.0",
+    "ioredis": "^6.1.0",
+    "nodemailer": "^10.6.1",
+    "openid-client": "6.9.1",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/express-session": "1.19.0",
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "8.23.1",
+    "prisma": "7.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true
+  }
+}
