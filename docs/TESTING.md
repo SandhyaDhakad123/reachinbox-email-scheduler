@@ -44,8 +44,8 @@ The verification scripts use isolated synthetic fixtures and clean only their ow
 | Simulated transport regression | Passed: 3 tests for Ethereal-tagged test senders, simulated-tagged senders, and rejecting unrecognized sender references |
 | Backend typecheck/build | Passed |
 | Frontend typecheck | Passed |
-| Frontend tests | Passed: 7 tests across 2 files |
-| Frontend lint | Exited successfully with one non-fatal React Hook Form/React Compiler compatibility warning in `ComposeEmailPage.tsx` |
+| Frontend tests | Passed: 11 tests across 3 files |
+| Frontend lint | Passed with no warnings after replacing incompatible React Hook Form watch/ref patterns |
 | Frontend production build | Passed |
 | npm audit | Passed: 0 advisories in backend and frontend dependency trees |
 | Backend and Docker health | Passed: `/api/health` returned `OK`; PostgreSQL, Redis, Elasticsearch, queue, and search health reported healthy |
@@ -63,9 +63,18 @@ The first two temporary browser jobs exposed a guard mismatch: the worker allowe
 
 After cleanup, PostgreSQL contained the two original Phase 4.1 sent records, zero test failures, and no Phase 14 browser jobs. Reindexing found no stale local-test search documents. The queue was healthy and empty. The screenshot captured during verification shows only the local login/configuration state.
 
+## Phase 16–17 UI verification
+
+The redesign was checked against the seven static design-reference PNGs at a desktop 1440 × 900 CSS viewport. The browser was also checked at tablet and mobile widths; no horizontal overflow was observed. Actual application screenshots are retained under `docs/ui-screenshots/` for login, compose recipient, compose email, send-later, email details, Sent, and Scheduled states.
+
+Final checks covered login/logout behavior, protected routes, sidebar navigation, dynamic counts, search/filter/refresh/pagination, send-later presets, recipient and schedule validation, plain-text details, disabled unsupported actions, and 11 focused Vitest regression tests. The two temporary UI fixture records were removed and the search projection was reconciled back to the two original Ethereal sent records.
+
+The final frontend lint, typecheck, test, and build commands passed. The final backend typecheck/build and all requested database, scheduler, Phase 5–9, and simulated transport verifiers passed. The final security review found no actionable vulnerabilities in the reviewed UI/backend changes.
+
 ## Limitations
 
 - Google and Slack OAuth credentials are not configured; real OAuth provider flows were not exercised.
 - The final browser delivery used simulated delivery, not Ethereal SMTP. Existing Ethereal test records were preserved.
 - No production deployment, real-recipient delivery, or public-network exposure was tested.
-- The frontend lint warning remains non-fatal and unrelated to the transport fix.
+- Fonts and exact original assets may differ because no editable Figma source or downloadable font assets were supplied.
+- Archive/delete controls are disabled rather than connected to destructive operations.

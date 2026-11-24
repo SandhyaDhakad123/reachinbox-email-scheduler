@@ -25,7 +25,7 @@ export function SearchField({
       />
       <input
         aria-label={label}
-        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-10 text-sm shadow-sm placeholder:text-slate-400 focus:border-teal-600 focus:outline-none"
+        className="min-h-10 w-full rounded-lg border border-slate-200 bg-white pl-10 pr-10 text-sm placeholder:text-slate-400 focus:border-[#08a84f] focus:outline-none"
         onChange={handleChange}
         placeholder={placeholder}
         type="search"

@@ -291,7 +291,9 @@ function DashboardContent({ data }: { data: DashboardData }) {
                   <p className="text-sm font-semibold text-slate-800">
                     {sender.displayName}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">{sender.senderEmail}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Sender address hidden for test-sender privacy
+                  </p>
                   <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-500">
                     <span>{sender.statuses.SENT} sent</span>
                     <span aria-hidden="true">·</span>

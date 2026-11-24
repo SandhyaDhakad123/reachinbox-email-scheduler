@@ -55,6 +55,7 @@ export async function listLocalScheduledEmails(
     select: {
       id: true,
       campaignId: true,
+      senderId: true,
       recipientEmail: true,
       subject: true,
       originalScheduledAt: true,
@@ -107,6 +108,7 @@ export async function getLocalEmailJob(
     select: {
       id: true,
       campaignId: true,
+      senderId: true,
       recipientEmail: true,
       subject: true,
       body: true,

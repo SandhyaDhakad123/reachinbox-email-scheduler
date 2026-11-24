@@ -20,6 +20,11 @@ const EmailListPage = lazy(() =>
     default: module.EmailListPage,
   })),
 );
+const EmailDetailsPage = lazy(() =>
+  import("../pages/EmailDetailsPage").then((module) => ({
+    default: module.EmailDetailsPage,
+  })),
+);
 const NotFoundPage = lazy(() =>
   import("../pages/NotFoundPage").then((module) => ({
     default: module.NotFoundPage,
@@ -61,6 +66,7 @@ export function AppRoutes() {
             />
             <Route element={<EmailListPage view="sent" />} path="/sent" />
             <Route element={<EmailListPage view="failed" />} path="/failed" />
+            <Route element={<EmailDetailsPage />} path="/emails/:emailJobId" />
             <Route element={<ComposeEmailPage />} path="/compose" />
             <Route element={<SenderAccountsPage />} path="/senders" />
             <Route element={<SettingsPage />} path="/settings" />

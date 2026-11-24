@@ -67,8 +67,8 @@ export function SenderAccountsPage() {
                     <h3 className="truncate font-bold text-slate-900">
                       {sender.displayName}
                     </h3>
-                    <p className="mt-1 truncate text-sm text-slate-500">
-                      {sender.emailAddress}
+                    <p className="mt-1 truncate text-xs text-slate-500">
+                      Sender address hidden for test-sender privacy
                     </p>
                   </div>
                 </div>

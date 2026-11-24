@@ -53,6 +53,13 @@ beforeEach(() => {
       };
     },
   );
+  vi.spyOn(emailService, "getEmailRecordById").mockImplementation(async (id) => {
+    const record = getMockEmailRecords().find((email) => email.id === id);
+    if (!record) {
+      throw new ApiError("Email job was not found.", 404);
+    }
+    return record;
+  });
   vi.spyOn(senderService, "getSenders").mockResolvedValue(mockSenders);
 });
 
@@ -73,7 +80,7 @@ describe("application routes", () => {
     renderApp();
 
     expect(
-      await screen.findByRole("heading", { name: "Welcome back" }),
+      await screen.findByRole("heading", { name: "Login" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Enter local test workspace" }),
@@ -105,7 +112,7 @@ describe("application routes", () => {
       }),
     );
     await user.click(
-      await screen.findByRole("link", { name: "Scheduled emails" }),
+      await screen.findByRole("link", { name: "Scheduled" }),
     );
 
     expect(await screen.findByText("Page 1 of 2")).toBeInTheDocument();
@@ -132,9 +139,7 @@ describe("application routes", () => {
     await user.click(
       await screen.findByRole("button", { name: /^Compose/ }),
     );
-    expect(
-      await screen.findByRole("heading", { name: "Compose a test email" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByLabelText("Subject")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Subject"), "Sandbox check");
     await user.type(screen.getByLabelText("Recipients"), "person@example.org");
@@ -146,5 +151,94 @@ describe("application routes", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Use fictional addresses at example.com only.",
     );
+  });
+
+  it("opens the accessible Send Later picker with local-time presets", async () => {
+    const user = userEvent.setup();
+    renderApp("/login");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Enter local test workspace",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^Compose/ }),
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Send Later" }));
+    expect(screen.getByRole("dialog", { name: "Send Later" })).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Tomorrow, 10:00 AM" }),
+    );
+    const selected = screen.getByLabelText("Date and time") as HTMLInputElement;
+    expect(new Date(selected.value).getHours()).toBe(10);
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(
+      screen.queryByRole("dialog", { name: "Send Later" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Scheduled for .* · Local timezone/),
+    ).toBeInTheDocument();
+  });
+
+  it("rejects recipient-list files containing non-fictional addresses", async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp("/login");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Enter local test workspace",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: /^Compose/ }),
+    );
+    await screen.findByLabelText("Subject");
+    const list = new File(["person@outside.test"], "recipients.txt", {
+      type: "text/plain",
+    });
+    const listInput = container.querySelector<HTMLInputElement>(
+      'input[accept=".txt,.csv,text/plain,text/csv"]',
+    );
+    if (!listInput) {
+      throw new Error("Recipient-list input was not rendered.");
+    }
+    await user.upload(listInput, list);
+
+    expect(
+      await screen.findByText(
+        "Lists may contain fictional @example.com addresses only, with no headers.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("opens a safe plain-text details page without sender addresses", async () => {
+    const user = userEvent.setup();
+    renderApp("/login");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Enter local test workspace",
+      }),
+    );
+    await user.click(
+      await screen.findByRole("link", { name: "Scheduled" }),
+    );
+    await user.click(
+      await screen.findByRole("link", {
+        name: "Open email: Welcome to the sandbox",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Welcome to the sandbox" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Sender address hidden for test-sender privacy"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Delete unavailable" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Attachments are not supported"),
+    ).toBeInTheDocument();
   });
 });

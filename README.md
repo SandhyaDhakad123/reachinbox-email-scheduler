@@ -446,3 +446,39 @@ That end-to-end run exposed a mismatch: worker eligibility already permitted Eth
 Final regression checks passed for database, scheduler, Phases 5–9, backend/frontend typechecks, builds, frontend tests, simulated transport tests, and npm audits (zero advisories). The final local backend health endpoint and PostgreSQL, Redis, Elasticsearch, queue, and search health checks were healthy. The final reindex found two current database-backed jobs and zero stale local-test documents. `npm run lint` exited successfully with one pre-existing, non-fatal React Hook Form/React Compiler compatibility warning in `ComposeEmailPage.tsx`; see [Verification results](./docs/TESTING.md).
 
 Google and Slack OAuth credentials remain unconfigured, so live provider flows are not claimed as tested. The checked-in environment templates contain placeholders only; local credentials remain in ignored `.env` files. This project remains a local testing assignment sandbox and is not production-ready.
+
+## Phases 16–17: Figma-Based UI Redesign and Verification
+
+The frontend is restyled around the seven static PNG references in `design-reference/`:
+
+- `01-login.png` — centered local-sign-in card, light-green Google option, and disabled email/password fields.
+- `02-compose-recipients.png` and `03-compose-email.png` — recipient, sender, subject, scheduling, editor, and attachment-preview states.
+- `04-send-later.png` — top-right send-later popover with timezone-aware tomorrow presets.
+- `05-email-details.png` — plain-text email details with sender/recipient metadata and unsupported actions clearly disabled.
+- `06-sent-emails.png` — compact neutral Sent rows.
+- `07-scheduled-emails.png` — compact scheduled rows with orange schedule indicators.
+
+The redesign uses the existing React/Vite/Tailwind application rather than a replacement dashboard. It preserves protected routes, local-loopback test restrictions, five-recipient batching, `@example.com` validation, sender pacing/hourly limits, stable idempotency keys, and simulated delivery. Recipient-list files and attachment previews remain local browser previews only; neither is uploaded or attached to backend email records.
+
+Actual 1440 × 900 application captures are stored in [docs/ui-screenshots/](./docs/ui-screenshots):
+
+- [01-login.png](./docs/ui-screenshots/01-login.png)
+- [02-compose-recipients.png](./docs/ui-screenshots/02-compose-recipients.png)
+- [03-compose-email.png](./docs/ui-screenshots/03-compose-email.png)
+- [04-send-later.png](./docs/ui-screenshots/04-send-later.png)
+- [05-email-details.png](./docs/ui-screenshots/05-email-details.png)
+- [06-sent-emails.png](./docs/ui-screenshots/06-sent-emails.png)
+- [07-scheduled-emails.png](./docs/ui-screenshots/07-scheduled-emails.png)
+
+Final verification for this phase:
+
+- Backend `db:verify`, scheduler, Phase 5–9, and simulated-email verifiers passed with isolated synthetic data.
+- Backend typecheck/build, frontend typecheck/test/lint/build passed.
+- Frontend tests passed 11/11; the final frontend lint run passed without warnings.
+- `/api/health` returned `OK`; PostgreSQL, Redis, and Elasticsearch were healthy.
+- Two synthetic UI fixture records and their queue/outbox/Elasticsearch projection entries were removed as temporary test artifacts. The two existing Phase 4.1 Ethereal sent records remain intact.
+- Elasticsearch reindex reconciliation indexed the two remaining fictional database jobs and removed stale local-test documents.
+- Sent and detail browser captures show only fictional recipients and hide sender credential addresses.
+- The final security review found no actionable vulnerabilities in the reviewed UI/backend changes.
+
+Font-family and exact asset differences may remain because the static Figma references do not provide a downloadable font or original project assets. The implementation is responsive rather than pixel-perfect, and archive/delete controls are deliberately disabled because destructive email actions are unsupported.

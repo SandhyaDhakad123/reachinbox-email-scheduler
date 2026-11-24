@@ -6,9 +6,10 @@ import type {
 } from "../types/api";
 import { getMockEmailRecords } from "../mocks/mock-data";
 import { isMockModeEnabled } from "../utils/mode";
-import { type RequestConfig } from "./api-client";
+import { apiClient, ApiError, type RequestConfig } from "./api-client";
 import { getSenders } from "./senders.service";
 import { searchEmails } from "./search.service";
+import { requireLocalTestApiMode } from "./local-test-api";
 
 function searchDocumentToEmailRecord(
   job: EmailSearchDocument,
@@ -116,4 +117,51 @@ export async function getRecentEmailRecords(
     config,
   );
   return result.items;
+}
+
+interface LocalEmailJobResponse {
+  job: {
+    id: string;
+    campaignId: string;
+    senderId: string;
+    recipientEmail: string;
+    subject: string;
+    body: string;
+    originalScheduledAt: string;
+    scheduledAt: string;
+    sentAt: string | null;
+    status: EmailRecord["status"];
+    attemptCount: number;
+    lastError: string | null;
+    etherealPreviewUrl: string | null;
+  };
+}
+
+export async function getEmailRecordById(
+  emailJobId: string,
+  config?: RequestConfig,
+): Promise<EmailRecord> {
+  if (isMockModeEnabled) {
+    const record = getMockEmailRecords().find((email) => email.id === emailJobId);
+    if (!record) {
+      throw new ApiError("Email job was not found.", 404);
+    }
+    return record;
+  }
+
+  requireLocalTestApiMode();
+  const [response, senders] = await Promise.all([
+    apiClient.get<LocalEmailJobResponse>(
+      `/dev/emails/${encodeURIComponent(emailJobId)}`,
+      config,
+    ),
+    getSenders(config),
+  ]);
+  const { job } = response.data;
+  const sender = senders.find((candidate) => candidate.id === job.senderId);
+  return {
+    ...job,
+    senderName: sender?.displayName ?? "Test sender",
+    senderEmail: "",
+  };
 }
