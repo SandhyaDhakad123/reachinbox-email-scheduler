@@ -8,7 +8,6 @@ import { isGoogleOAuthEnabled } from "../utils/mode";
 export function LoginPage() {
   const {
     canAccessWorkspace,
-    loading,
     error,
     isMockMode,
     isLocalTestMode,
@@ -24,15 +23,6 @@ export function LoginPage() {
     clearError();
   }, [clearError]);
 
-  if (loading) {
-    return (
-      <main className="grid min-h-screen place-items-center bg-white">
-        <p className="text-sm text-slate-500" role="status">
-          Checking your session…
-        </p>
-      </main>
-    );
-  }
   if (canAccessWorkspace) {
     const from = (location.state as { from?: { pathname?: string } } | null)
       ?.from?.pathname;

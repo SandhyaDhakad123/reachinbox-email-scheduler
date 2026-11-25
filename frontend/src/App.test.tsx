@@ -76,6 +76,34 @@ function renderApp(initialPath = "/") {
 }
 
 describe("application routes", () => {
+  it("renders the public login page while the session probe is pending", () => {
+    vi.spyOn(authenticationService, "currentUser").mockReturnValue(
+      new Promise(() => {}),
+    );
+
+    renderApp("/login");
+
+    expect(screen.getByRole("heading", { name: "Login" })).toBeInTheDocument();
+    expect(
+      screen.queryByText("Checking your session…"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps protected pages behind the pending session check", () => {
+    vi.spyOn(authenticationService, "currentUser").mockReturnValue(
+      new Promise(() => {}),
+    );
+
+    renderApp("/scheduled");
+
+    expect(
+      screen.getByRole("status", { name: "Checking your session" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Scheduled" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("redirects unauthenticated visitors to the local sign-in page", async () => {
     renderApp();
 
