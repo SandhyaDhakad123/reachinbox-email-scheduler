@@ -182,12 +182,22 @@ async function verifyDatabase(): Promise<void> {
     }
     console.info("Multiple sender relationships: passed");
 
-    await expectConstraintFailure("Unique user email", "P2002", () =>
+    const passwordOwner = await prisma.user.create({
+      data: {
+        email: owner.email.toUpperCase(),
+        passwordHash: "verification-bcrypt-hash",
+        name: "Verification Password Owner",
+      },
+    });
+    createdUserIds.push(passwordOwner.id);
+    console.info("Google and password accounts can share an email: passed");
+
+    await expectConstraintFailure("Unique password account email", "P2002", () =>
       prisma.user.create({
         data: {
-          googleAccountId: `verification-duplicate-google-${token}`,
-          email: owner.email,
-          name: "Duplicate Email",
+          email: owner.email.toLowerCase(),
+          passwordHash: "verification-duplicate-bcrypt-hash",
+          name: "Duplicate Password Account",
         },
       }),
     );

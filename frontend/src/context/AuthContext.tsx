@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import type { AuthUser } from "../types/api";
-import { ApiError, apiBaseUrl } from "../services/api-client";
+import { ApiError, apiBaseUrl, getApiError } from "../services/api-client";
 import { authenticationService } from "../services/authentication.service";
 import {
   isGoogleOAuthEnabled,
@@ -22,6 +22,8 @@ const demoUser: AuthUser = {
   email: "demo@reachinbox.local",
   name: "Demo Workspace",
   avatarUrl: null,
+  hasGoogleAccount: false,
+  hasPassword: false,
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -91,6 +93,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.assign(`${apiBaseUrl}/auth/google`);
   }, []);
 
+  const login = useCallback(async (email: string, password: string) => {
+    setError(null);
+    try {
+      setUser(await authenticationService.login(email, password));
+    } catch (cause) {
+      setError(getApiError(cause).message);
+    }
+  }, []);
+
+  const setPassword = useCallback(async (password: string) => {
+    setError(null);
+    try {
+      setUser(await authenticationService.setPassword(password));
+    } catch (cause) {
+      setError(getApiError(cause).message);
+      throw cause;
+    }
+  }, []);
+
+  const register = useCallback(async (email: string, password: string) => {
+    setError(null);
+    try {
+      await authenticationService.register(email, password);
+      return true;
+    } catch (cause) {
+      setError(getApiError(cause).message);
+      return false;
+    }
+  }, []);
+
   const enterDemoMode = useCallback(() => {
     if (!isMockModeEnabled) {
       setError("Demo sign-in is available only in explicitly enabled local development mode.");
@@ -139,6 +171,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasLocalTestAccess,
       canAccessWorkspace,
       beginGoogleSignIn,
+      login,
+      setPassword,
+      register,
       enterDemoMode,
       enterLocalTestMode,
       logout,
@@ -154,7 +189,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       error,
       hasLocalTestAccess,
       loading,
+      login,
       logout,
+      register,
+      setPassword,
       user,
     ],
   );

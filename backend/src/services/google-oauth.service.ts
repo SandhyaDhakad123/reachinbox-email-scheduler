@@ -4,6 +4,8 @@ export interface GoogleOAuthTransaction {
   state: string;
   nonce: string;
   codeVerifier: string;
+  prompt?: "login";
+  maxAge?: number;
 }
 
 export interface GoogleIdentity {
@@ -11,6 +13,7 @@ export interface GoogleIdentity {
   email: string;
   name: string;
   avatarUrl: string | null;
+  authTime?: number;
 }
 
 export interface GoogleOAuthProvider {
@@ -70,17 +73,20 @@ export class GoogleOidcProvider implements GoogleOAuthProvider {
     const codeChallenge = await oidc.calculatePKCECodeChallenge(
       transaction.codeVerifier,
     );
-    return oidc
-      .buildAuthorizationUrl(client, {
-        redirect_uri: configuration.callbackUrl.href,
-        response_type: "code",
-        scope: "openid email profile",
-        state: transaction.state,
-        nonce: transaction.nonce,
-        code_challenge: codeChallenge,
-        code_challenge_method: "S256",
-      })
-      .href;
+    const parameters = {
+      redirect_uri: configuration.callbackUrl.href,
+      response_type: "code",
+      scope: "openid email profile",
+      state: transaction.state,
+      nonce: transaction.nonce,
+      code_challenge: codeChallenge,
+      code_challenge_method: "S256",
+      ...(transaction.prompt ? { prompt: transaction.prompt } : {}),
+      ...(transaction.maxAge !== undefined
+        ? { max_age: String(transaction.maxAge) }
+        : {}),
+    };
+    return oidc.buildAuthorizationUrl(client, parameters).href;
   }
 
   async exchangeAuthorizationCode(
@@ -144,6 +150,9 @@ export class GoogleOidcProvider implements GoogleOAuthProvider {
       email: claims.email.trim().toLowerCase(),
       name,
       avatarUrl,
+      ...(typeof claims.auth_time === "number"
+        ? { authTime: claims.auth_time }
+        : {}),
     };
   }
 

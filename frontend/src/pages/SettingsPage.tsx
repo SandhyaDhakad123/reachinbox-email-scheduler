@@ -1,9 +1,11 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Activity, Globe2, KeyRound, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Button } from "../components/ui/Button";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
-import { apiBaseUrl } from "../services/api-client";
+import { ApiError, apiBaseUrl } from "../services/api-client";
 import { getQueueMonitoring } from "../services/queue.service";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { useAuth } from "../context/useAuth";
@@ -37,7 +39,55 @@ function SettingRow({
 }
 
 export function SettingsPage() {
-  const { user } = useAuth();
+  const { user, setPassword } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [reauthenticated, setReauthenticated] = useState(
+    () => searchParams.get("passwordSetup") === "verified",
+  );
+  const [password, setPasswordValue] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordStatus, setPasswordStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("passwordSetup") === "verified") {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("passwordSetup");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  async function submitPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPasswordError(null);
+    setPasswordStatus(null);
+    if (password.length < 12) {
+      setPasswordError("Your password must be at least 12 characters.");
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setPasswordError("Your password must be no more than 72 UTF-8 bytes.");
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      await setPassword(password);
+      setPasswordValue("");
+      setReauthenticated(false);
+      setPasswordStatus("Your password has been saved.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        setReauthenticated(false);
+      }
+      setPasswordError(
+        error instanceof Error ? error.message : "Unable to save your password.",
+      );
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
   const loadQueue = useCallback(
     (signal: AbortSignal) => getQueueMonitoring({ signal }, Boolean(user)),
     [user],
@@ -100,6 +150,66 @@ export function SettingsPage() {
           />
         </div>
       </section>
+
+      {user?.hasGoogleAccount ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="grid size-10 place-items-center rounded-xl bg-teal-50 text-teal-700">
+              <KeyRound aria-hidden="true" className="size-5" />
+            </span>
+            <div>
+              <h3 className="font-bold text-slate-900">Password sign-in</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Google accounts can add or change a password after fresh Google
+                reauthentication.
+              </p>
+            </div>
+          </div>
+          {!reauthenticated ? (
+            <Button
+              className="mt-5"
+              onClick={() =>
+                window.location.assign(`${apiBaseUrl}/auth/google/reauth`)
+              }
+              type="button"
+              variant="outline"
+            >
+              Reauthenticate with Google
+            </Button>
+          ) : (
+            <form className="mt-5 max-w-md space-y-3" onSubmit={(event) => void submitPassword(event)}>
+              <label className="block text-sm font-medium text-slate-700" htmlFor="account-password">
+                New password
+              </label>
+              <input
+                autoComplete="new-password"
+                className="min-h-[43px] w-full rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-800 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                disabled={passwordBusy}
+                id="account-password"
+                onChange={(event) => setPasswordValue(event.target.value)}
+                type="password"
+                value={password}
+              />
+              <p className="text-xs text-slate-500">
+                Use at least 12 characters and no more than 72 UTF-8 bytes.
+              </p>
+              <Button loading={passwordBusy} type="submit">
+                Save password
+              </Button>
+              {passwordError ? (
+                <p className="text-sm text-rose-700" role="alert">
+                  {passwordError}
+                </p>
+              ) : null}
+              {passwordStatus ? (
+                <p className="text-sm text-emerald-700" role="status">
+                  {passwordStatus}
+                </p>
+              ) : null}
+            </form>
+          )}
+        </section>
+      ) : null}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex items-center justify-between gap-4">

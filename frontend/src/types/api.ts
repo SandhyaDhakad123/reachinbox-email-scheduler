@@ -14,6 +14,8 @@ export interface AuthUser {
   email: string;
   name: string;
   avatarUrl: string | null;
+  hasGoogleAccount: boolean;
+  hasPassword: boolean;
 }
 
 export interface Sender {

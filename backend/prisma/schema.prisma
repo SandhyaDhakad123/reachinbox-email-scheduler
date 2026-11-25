@@ -70,8 +70,9 @@ enum SendAttemptStatus {
 
 model User {
   id              String           @id @default(cuid())
-  googleAccountId String           @unique @map("google_account_id")
-  email           String           @unique
+  googleAccountId String?          @unique @map("google_account_id")
+  email           String
+  passwordHash    String?          @map("password_hash")
   name            String
   avatarUrl       String?          @map("avatar_url")
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -82,6 +83,18 @@ model User {
   slackConnection SlackConnection?
 
   @@map("users")
+}
+
+model PendingPasswordRegistration {
+  email        String   @id
+  name         String
+  passwordHash String   @map("password_hash")
+  tokenHash    String   @unique @map("token_hash")
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([expiresAt], map: "pending_password_registrations_expires_at_idx")
+  @@map("pending_password_registrations")
 }
 
 model Sender {

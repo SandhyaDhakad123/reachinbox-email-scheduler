@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { ArrowRight } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { useAuth } from "../context/useAuth";
@@ -13,15 +13,80 @@ export function LoginPage() {
     isLocalTestMode,
     hasLocalTestAccess,
     beginGoogleSignIn,
+    login,
+    register,
     enterDemoMode,
     enterLocalTestMode,
     clearError,
   } = useAuth();
   const location = useLocation();
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
     clearError();
   }, [clearError]);
+
+  async function submitCredentials(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+    setStatusMessage(null);
+    clearError();
+
+    const normalizedEmail = email.trim();
+    if (
+      normalizedEmail.length > 254 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+    ) {
+      setFormError("Enter a valid email address.");
+      return;
+    }
+    if (!password) {
+      setFormError("Enter your password.");
+      return;
+    }
+    if (mode === "signup" && password.length < 12) {
+      setFormError("Your password must be at least 12 characters.");
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      setFormError("Your password must be no more than 72 UTF-8 bytes.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      if (mode === "signup") {
+        const registered = await register(normalizedEmail, password);
+        if (!registered) {
+          return;
+        }
+        setMode("login");
+        setPassword("");
+        setStatusMessage(
+          "If registration succeeded, sign in with your email and password. Google sign-in remains a separate account.",
+        );
+      } else {
+        await login(normalizedEmail, password);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function switchMode() {
+    setMode((currentMode) =>
+      currentMode === "login" ? "signup" : "login",
+    );
+    setFormError(null);
+    setStatusMessage(null);
+    clearError();
+  }
 
   if (canAccessWorkspace) {
     const from = (location.state as { from?: { pathname?: string } } | null)
@@ -40,7 +105,7 @@ export function LoginPage() {
           className="text-center text-[30px] font-semibold tracking-tight text-[#222]"
           id="login-heading"
         >
-          Login
+          {mode === "login" ? "Login" : "Sign Up"}
         </h1>
 
         <div className="mt-3 grid gap-2.5">
@@ -56,38 +121,74 @@ export function LoginPage() {
 
           <div className="flex items-center gap-3 text-[10px] tracking-wide text-[#a2a8a4]">
             <span className="h-px flex-1 bg-slate-200" />
-            <span>or sign up through email</span>
+            <span>or continue with email</span>
             <span className="h-px flex-1 bg-slate-200" />
           </div>
 
           <form
             className="grid gap-2.5"
-            onSubmit={(event) => event.preventDefault()}
+            noValidate
+            onSubmit={(event) => void submitCredentials(event)}
           >
             <input
               aria-label="Email ID"
-              autoComplete="off"
-              className="min-h-[43px] w-full rounded-lg border border-transparent bg-[#f3f6f4] px-4 text-[12px] text-slate-500 placeholder:text-slate-500"
-              disabled
+              autoComplete="email"
+              className="min-h-[43px] w-full rounded-lg border border-transparent bg-[#f3f6f4] px-4 text-[12px] text-slate-800 placeholder:text-slate-500 focus:border-[#08a84f] focus:outline-none focus:ring-2 focus:ring-[#08a84f]/20"
+              disabled={isSubmitting}
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="Email ID"
               type="email"
+              value={email}
             />
-            <input
-              aria-label="Password"
-              autoComplete="new-password"
-              className="min-h-[43px] w-full rounded-lg border border-transparent bg-[#f3f6f4] px-4 text-[12px] text-slate-500 placeholder:text-slate-500"
-              disabled
-              placeholder="Password"
-              type="password"
-            />
+            <div className="relative">
+              <input
+                aria-label="Password"
+                autoComplete={
+                  mode === "login" ? "current-password" : "new-password"
+                }
+                className="min-h-[43px] w-full rounded-lg border border-transparent bg-[#f3f6f4] px-4 pr-11 text-[12px] text-slate-800 placeholder:text-slate-500 focus:border-[#08a84f] focus:outline-none focus:ring-2 focus:ring-[#08a84f]/20"
+                disabled={isSubmitting}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Password"
+                type={isPasswordVisible ? "text" : "password"}
+                value={password}
+              />
+              <button
+                aria-label={
+                  isPasswordVisible ? "Hide password" : "Show password"
+                }
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-slate-500 hover:text-slate-800"
+                disabled={isSubmitting}
+                onClick={() => setIsPasswordVisible((visible) => !visible)}
+                type="button"
+              >
+                {isPasswordVisible ? (
+                  <EyeOff aria-hidden="true" className="size-4" />
+                ) : (
+                  <Eye aria-hidden="true" className="size-4" />
+                )}
+              </button>
+            </div>
             <Button
               className="mt-1 min-h-[38px] w-full rounded-lg text-[12px] font-normal disabled:!bg-[#08a84f] disabled:!opacity-100"
-              disabled
+              loading={isSubmitting}
               type="submit"
             >
-              Login
+              {mode === "login" ? "Login" : "Create account"}
             </Button>
           </form>
+
+          <p className="text-center text-[11px] text-slate-600">
+            {mode === "login" ? "New to ReachInbox?" : "Already have an account?"}{" "}
+            <button
+              className="font-medium text-[#078841] hover:underline"
+              disabled={isSubmitting}
+              onClick={switchMode}
+              type="button"
+            >
+              {mode === "login" ? "Sign up" : "Log in"}
+            </button>
+          </p>
 
           {isMockMode && (
             <Button
@@ -121,12 +222,20 @@ export function LoginPage() {
             Google sign-in unavailable (OAuth not configured).
           </p>
         )}
-        {error && (
+        {(formError || error) && (
           <p
             className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-5 text-rose-800"
             role="alert"
           >
-            {error}
+            {formError || error}
+          </p>
+        )}
+        {statusMessage && (
+          <p
+            className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm leading-5 text-emerald-800"
+            role="status"
+          >
+            {statusMessage}
           </p>
         )}
 

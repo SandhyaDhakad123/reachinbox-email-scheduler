@@ -8,6 +8,14 @@ declare module "express-session" {
       nonce: string;
       codeVerifier: string;
       createdAt: number;
+      purpose?: "password_setup";
+      expectedUserId?: string;
+      maxAge?: number;
+    };
+    passwordSetupReauth?: {
+      userId: string;
+      googleAccountId: string;
+      verifiedAt: number;
     };
     slackOAuth?: {
       state: string;

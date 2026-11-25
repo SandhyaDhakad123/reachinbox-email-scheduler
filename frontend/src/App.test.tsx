@@ -17,6 +17,7 @@ import * as senderService from "./services/senders.service";
 import { AppRoutes } from "./routes/AppRoutes";
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/");
   vi.spyOn(authenticationService, "currentUser").mockRejectedValue(
     new ApiError("Not signed in.", 401),
   );
@@ -76,6 +77,63 @@ function renderApp(initialPath = "/") {
 }
 
 describe("application routes", () => {
+  it("authenticates with email and password and opens the dashboard", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authenticationService, "login").mockResolvedValue({
+      id: "manual-user",
+      email: "manual@example.com",
+      name: "Manual User",
+      avatarUrl: null,
+      hasGoogleAccount: false,
+      hasPassword: true,
+    });
+    renderApp("/login");
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Email ID" }),
+      "manual@example.com",
+    );
+    const password = screen.getByLabelText("Password");
+    await user.type(password, "correct horse battery");
+    await user.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Login" }));
+
+    expect(authenticationService.login).toHaveBeenCalledWith(
+      "manual@example.com",
+      "correct horse battery",
+    );
+    expect(await screen.findByText("Good morning")).toBeInTheDocument();
+  });
+
+  it("submits a valid new account and returns to login without revealing duplicate status", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authenticationService, "register").mockResolvedValue();
+    renderApp("/login");
+
+    await user.click(screen.getByRole("button", { name: "Sign up" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Email ID" }),
+      "new-user@example.com",
+    );
+    await user.type(screen.getByLabelText("Password"), "a sufficiently long password");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(authenticationService.register).toHaveBeenCalledWith(
+      "new-user@example.com",
+      "a sufficiently long password",
+    );
+    expect(await screen.findByRole("heading", { name: "Login" })).toBeInTheDocument();
+    const registrationMessage = screen.getByText(
+      /If registration succeeded/,
+    );
+    expect(registrationMessage).toHaveTextContent(
+      "sign in with your email and password.",
+    );
+  });
+
   it("renders the public login page while the session probe is pending", () => {
     vi.spyOn(authenticationService, "currentUser").mockReturnValue(
       new Promise(() => {}),

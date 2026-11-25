@@ -1,6 +1,6 @@
 # Verification and Test Results
 
-The results below are from the latest local validation. All scheduler and browser-created verification messages used fictional `example.com` recipients. The browser delivery test used the simulated worker; it did not connect to SMTP.
+The results below combine the latest focused checks for direct password signup with earlier scheduler and infrastructure validations. All scheduler and browser-created test messages used fictional `example.com` recipients. The browser delivery test used the simulated worker; it did not connect to SMTP.
 
 ## Repeatable commands
 
@@ -35,18 +35,20 @@ The verification scripts use isolated synthetic fixtures and clean only their ow
 | Check | Result |
 | --- | --- |
 | PostgreSQL schema/relationship verification | Passed: constraints, ownership, idempotency, transactions, attempts, and outbox checks |
+| Prisma migration | Passed: `20261126011500_direct_password_signup` applied locally; drops global email uniqueness and adds a case-insensitive unique index for password-enabled users. Existing user and legacy pending-registration rows are preserved. |
 | Scheduler verification | Passed: idempotency, recipient restrictions, outbox publication, and injected simulated delivery |
 | Phase 5 | Passed: 1,000 synthetic simulated jobs; two concurrency-4 workers; observed peak 3; 5 next-hour jobs preserved; test-only 5 ms spacing met |
 | Phase 6 | Passed: PostgreSQL/Redis non-destructive restart, AOF and delayed queue recovery, outbox recovery, interrupted-job reconciliation, and idempotency |
 | Phase 7 | Passed: Elasticsearch indexing/search/recovery, owner isolation, queue monitoring, and dashboard verification |
-| Phase 8 | Passed with mocked Google OAuth: session, ownership, authorization, and local-route restrictions |
+| Phase 8 | Passed with mocked Google OAuth: direct all-domain registration, bcrypt storage, duplicate handling, separate same-email Google/password identities, invalid credentials, session rotation/logout, ownership, rate limiting, and reauthenticated Google password setup |
 | Phase 9 | Passed with mocked Slack OAuth/transport: encryption, ownership, notification idempotency, retries, and rate limits |
 | Simulated transport regression | Passed: 3 tests for Ethereal-tagged test senders, simulated-tagged senders, and rejecting unrecognized sender references |
 | Backend typecheck/build | Passed |
 | Frontend typecheck | Passed |
-| Frontend tests | Passed: 11 tests across 3 files |
-| Frontend lint | Passed with no warnings after replacing incompatible React Hook Form watch/ref patterns |
+| Frontend tests | Passed: 16 tests across 3 files |
+| Frontend lint | Passed with no warnings |
 | Frontend production build | Passed |
+| Authentication email provider | Not required; signup does not send email. The address is not verified for ownership. |
 | npm audit | Passed: 0 advisories in backend and frontend dependency trees |
 | Backend and Docker health | Passed: `/api/health` returned `OK`; PostgreSQL, Redis, Elasticsearch, queue, and search health reported healthy |
 | Search reconciliation | Passed: 2 database-backed fictional jobs indexed; 0 stale local-test documents removed |
@@ -59,7 +61,7 @@ The seven static references were individually compared with fresh captures from 
 
 | Reference state | Observed application result and remaining difference |
 | --- | --- |
-| `01-login.png` | Centered bordered card, green actions, disabled email/password fields, and compact local access. Local-test/OAuth status copy makes the card taller than the static reference; Google sign-in remains disabled while unconfigured. |
+| `01-login.png` | Centered bordered card, green actions, enabled email/password login and signup, and compact local access. Local-test/OAuth status copy makes the card taller than the static reference; Google sign-in remains disabled while unconfigured. |
 | `02-compose-recipients.png` | Standalone horizontal From/To/Subject layout and green fictional-recipient chips. Sender and recipients are local test data, not the reference's identities. |
 | `03-compose-email.png` | Full-width editor, compact toolbar, and browser-local image preview. Rich-text controls are explicitly unavailable and the preview is neither uploaded nor attached to the backend record. |
 | `04-send-later.png` | Compact popover with a local-time field, vertical presets, and Cancel/Done actions. Timezone conversion and future-date validation remain unchanged. |
@@ -83,13 +85,14 @@ Browser flows verified against the real local UI/backend:
 
 The requested database, scheduler, Phase 5–9, simulated-email, typecheck, build, frontend test, lint, and npm audit commands passed. Backend and frontend dependency audits each reported zero known advisories. The actual command list is recorded above.
 
-The repository review confirmed that real `.env` files remain ignored, the seven private reference images are excluded by `/design-reference/`, and generated application captures contain fictional test content. No OAuth, SMTP, or Slack credentials were added to source. Existing owner isolation, exact `example.com` recipient restrictions, five-recipient cap, minimum delays, sender hourly limits, loopback-only local test API, and disabled unconfigured authentication were preserved.
+The repository review confirmed that real `.env` files remain ignored, the seven private reference images are excluded by `/design-reference/`, and generated application captures contain fictional test content. No OAuth, SMTP, or Slack credentials were added to source. Existing owner isolation, exact `example.com` recipient restrictions, five-recipient cap, minimum delays, sender hourly limits, loopback-only local test API, and disabled unconfigured Google OAuth were preserved.
 
 No separate exploitability audit was performed for this visual pass; the checks above cover the requested repository hygiene, existing security safeguards, and dependency advisories.
 
 ## Limitations
 
 - Google and Slack OAuth credentials are not configured; live provider flows were not exercised.
+- Password signup does not prove email ownership, and no password reset/recovery flow is provided. Password and Google identities with the same address remain separate and have isolated user data.
 - Screenshots use two temporary fictional schedule records and two existing Ethereal Sent records; the temporary schedule data was removed after capture.
 - Simulated delivery does not use SMTP. The Ethereal path is a fake-SMTP test integration and does not send to real inboxes.
 - No production deployment, public-network exposure, or real-recipient delivery was tested.

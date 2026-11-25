@@ -19,7 +19,7 @@ The frontend is deployed on Vercel, and the backend is deployed on Render. Hoste
 
 ## Features
 
-- Google OAuth authentication.
+- Google OAuth and email/password authentication.
 - User-specific dashboard and email history.
 - Compose and schedule emails for a future date and time.
 - Add recipients manually or through CSV upload.
@@ -53,7 +53,7 @@ Email delivery is restricted to test and simulated workflows to avoid sending un
 | Queue Storage | Redis 7 |
 | Search Engine | Elasticsearch 8.19 |
 | Email Testing | Ethereal Email and Simulated Delivery |
-| Authentication | Google OAuth |
+| Authentication | Google OAuth and bcrypt-backed email/password |
 | Integration | Slack OAuth |
 | Local Infrastructure | Docker Compose |
 | Frontend Hosting | Vercel |
@@ -89,7 +89,7 @@ PostgreSQL stores application data permanently. Redis and BullMQ handle delayed 
 
 ## How Email Scheduling Works
 
-1. The user signs in using Google authentication.
+1. The user signs in using Google OAuth or an email/password account.
 2. The user selects a sender account.
 3. Recipients are entered manually or imported through a CSV file.
 4. The user enters the email subject and message.
@@ -294,7 +294,7 @@ Open the application:
 
 http://localhost:5173
 
-For local testing, use the local test workspace or configure Google OAuth.
+For local testing, use the local test workspace, configure Google OAuth, or sign up with email and password.
 
 ---
 
@@ -417,6 +417,20 @@ If the Google OAuth application is in testing mode, only authorized test users c
 Detailed setup instructions:
 
 [Google OAuth Setup](./docs/GOOGLE_OAUTH_SETUP.md)
+
+---
+
+## Email/Password Authentication
+
+Users can register with any valid email domain and sign in immediately with email and password. Passwords must be at least 12 characters and no more than 72 UTF-8 bytes; the backend stores bcrypt hashes only. Registration does not send email or create a login session. Duplicate password registrations receive the same generic response as new registrations.
+
+Email/password and Google identities are never linked by matching email alone. They can share an address while retaining separate user IDs, sessions, and data. A Google user can set a password after recent Google reauthentication if no separate password account already uses that address. Login and signup are rate-limited independently; failed login attempts reset after a successful login.
+
+The per-IP limits allow 30 failed login attempts and 15 signup attempts, with a five-minute cooldown after reaching either limit.
+
+Signup does not verify ownership of the supplied address. A separate password account using another person's email cannot access that person's Google identity or data, but may cause identity confusion. There is no password-reset flow. Authentication accepts any valid email domain; scheduled recipients remain restricted to fictional `@example.com` addresses. No additional authentication environment variables or transactional mail provider are required.
+
+The local integration verifier covers signup, login, password hashing, rate limits, session rotation/logout, Google/password identity separation, and account ownership. Hosted manual signup has not been independently verified. See the [API documentation](./docs/API.md) and [testing results](./docs/TESTING.md).
 
 ---
 
@@ -794,14 +808,14 @@ For detailed test results:
 | Queue storage | Redis |
 | Test email delivery | Ethereal and simulated delivery |
 | Restart persistence | Database records, Redis persistence and outbox recovery |
-| Rate limiting | Sender-level hourly limits |
+| Rate limiting | Sender-level limits and authentication attempt limits |
 | Concurrency | Configurable worker concurrency |
 | Minimum sending delay | Sender-level scheduling delay |
 | Email composition | React compose interface |
 | CSV recipient upload | Recipient import workflow |
 | Scheduled email dashboard | Scheduled email page |
 | Sent email dashboard | Sent email page |
-| Authentication | Google OAuth |
+| Authentication | Google OAuth and email/password |
 | Search | Elasticsearch |
 | Slack integration | Slack OAuth |
 | Frontend deployment | Vercel |
@@ -825,6 +839,7 @@ For detailed test results:
 | Restart recovery | Locally verified |
 | Elasticsearch search | Implemented |
 | Google authentication | Implemented |
+| Email/password authentication | Implemented; locally tested, email ownership is not verified |
 | Slack integration | Implemented |
 | Vercel deployment | Successful |
 | Render deployment | Successful |
@@ -842,6 +857,8 @@ For detailed test results:
 The application includes the following security measures:
 
 - Google OAuth authentication.
+- Bcrypt password hashing and generic invalid-credential responses.
+- Separate Google and password identities; no automatic email-based linking.
 - Owner-scoped campaigns and email records.
 - Server-side session management.
 - HttpOnly session cookies.
@@ -882,6 +899,7 @@ This helped me understand the importance of environment configuration, deploymen
 - Since the API and worker share the same Render service, scheduled jobs may be delayed while the service is sleeping.
 - The hosted service is not an always-running production email scheduler.
 - Google OAuth testing mode may restrict access to authorized test accounts.
+- Email/password signup does not verify email ownership, and password recovery is not available.
 - Slack notifications are optional and disabled by default.
 - Actual attachment uploads, rich-text editing, and archive/delete actions are not implemented.
 - The interface follows the provided design references but is not claimed to be pixel-perfect.

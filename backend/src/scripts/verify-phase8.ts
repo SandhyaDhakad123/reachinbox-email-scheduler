@@ -1,5 +1,6 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
+import bcrypt from "bcryptjs";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -29,6 +30,8 @@ import { errorMessage } from "../utils/safe-error";
 const RUN_ID = randomUUID().replaceAll("-", "").slice(0, 16);
 const TEST_SECRET = randomBytes(32).toString("base64url");
 const SESSION_PREFIX = `phase8:${RUN_ID}:`;
+const AUTH_RATE_LIMIT_PREFIX = `phase8-auth-limit:${RUN_ID}:`;
+const ISOLATED_RATE_LIMIT_PREFIX = `phase8-auth-limit-isolated:${RUN_ID}:`;
 const EXPIRED_SESSION_PREFIX = `phase8-expired:${RUN_ID}:`;
 const EXPIRED_STATE_PREFIX = `phase8-state:${RUN_ID}:`;
 const createdUserIds: string[] = [];
@@ -86,6 +89,12 @@ const mockGoogleProvider: GoogleOAuthProvider = {
     url.searchParams.set("nonce", transaction.nonce);
     url.searchParams.set("code_challenge", transaction.codeVerifier);
     url.searchParams.set("code_challenge_method", "S256");
+    if (transaction.prompt) {
+      url.searchParams.set("prompt", transaction.prompt);
+    }
+    if (transaction.maxAge !== undefined) {
+      url.searchParams.set("max_age", String(transaction.maxAge));
+    }
     return url.href;
   },
   async exchangeAuthorizationCode(
@@ -100,6 +109,33 @@ const mockGoogleProvider: GoogleOAuthProvider = {
       throw new Error("Mock ID token validation failed.");
     }
     const identity = identities.get(code);
+    if (code === "reauth-valid") {
+      return {
+        ...identities.get("valid-two")!,
+        authTime: Math.floor(Date.now() / 1000),
+      };
+    }
+    if (code === "reauth-conflict") {
+      return {
+        ...identities.get("valid-one")!,
+        authTime: Math.floor(Date.now() / 1000),
+      };
+    }
+    if (code === "reauth-old") {
+      return {
+        ...identities.get("valid-two")!,
+        authTime: Math.floor(Date.now() / 1000) - 600,
+      };
+    }
+    if (code === "reauth-other") {
+      return {
+        ...identities.get("valid-one")!,
+        authTime: Math.floor(Date.now() / 1000),
+      };
+    }
+    if (code === "reauth-no-auth-time") {
+      return identities.get("valid-two")!;
+    }
     if (!identity) {
       throw new Error("Mock authorization code is unknown.");
     }
@@ -141,8 +177,12 @@ function cookieFrom(response: Response): string {
 async function startOAuth(
   baseUrl: string,
   path = "/api/auth/google",
+  cookie?: string,
 ): Promise<OAuthStart> {
-  const response = await fetch(`${baseUrl}${path}`, { redirect: "manual" });
+  const response = await fetch(`${baseUrl}${path}`, {
+    headers: cookie ? { cookie } : undefined,
+    redirect: "manual",
+  });
   assert.equal(response.status, 302);
   const cookieHeader = response.headers.get("set-cookie") ?? "";
   assert.match(cookieHeader, /HttpOnly/i);
@@ -154,7 +194,9 @@ async function startOAuth(
   const state = authorizationUrl.searchParams.get("state");
   assert.ok(state);
   return {
-    cookie: cookieFrom(response),
+    cookie: response.headers.get("set-cookie")
+      ? cookieFrom(response)
+      : cookie ?? cookieFrom(response),
     state,
     authorizationUrl,
   };
@@ -367,7 +409,16 @@ async function verifyGoogleFlows(baseUrl: string): Promise<void> {
     conflictStart,
     "conflict",
   );
-  assert.equal(conflictResponse.status, 409);
+  assert.equal(conflictResponse.status, 303);
+  const secondGoogleIdentity = await prisma.user.findUniqueOrThrow({
+    where: { googleAccountId: identities.get("conflict")!.subject },
+    select: { id: true },
+  });
+  assert.notEqual(
+    secondGoogleIdentity.id,
+    emailConflict.id,
+    "Matching emails must not link Google identities.",
+  );
 
   const secondLogin = await login(baseUrl, "valid-two");
   const secondProfileResponse = await request(
@@ -419,6 +470,455 @@ async function verifyGoogleFlows(baseUrl: string): Promise<void> {
   assert.equal(loggedOut.status, 401);
 }
 
+async function verifyManualAuthentication(baseUrl: string): Promise<void> {
+  const password = "correct horse battery";
+  const email = `manual-${RUN_ID}@gmail.com`;
+  const register = (emailAddress: string) =>
+    fetch(`${baseUrl}/api/auth/register`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: emailAddress, password }),
+    });
+
+  const registrationResponse = await register(email);
+  assert.equal(registrationResponse.status, 202);
+  const registrationBody = await registrationResponse.json();
+  assert.equal(
+    registrationBody.message,
+    "If registration succeeded, sign in with your email and password.",
+  );
+  assert.equal(registrationResponse.headers.get("set-cookie"), null);
+  const account = await prisma.user.findFirstOrThrow({
+    where: {
+      email: { equals: email, mode: "insensitive" },
+      passwordHash: { not: null },
+    },
+    select: { id: true, passwordHash: true, googleAccountId: true },
+  });
+  createdUserIds.push(account.id);
+  assert.ok(account.passwordHash);
+  assert.equal(account.googleAccountId, null);
+  assert.notEqual(account.passwordHash, password);
+  assert.match(account.passwordHash, /^\$2[aby]\$12\$/);
+  assert.equal(await bcrypt.compare(password, account.passwordHash), true);
+
+  const duplicateResponse = await fetch(`${baseUrl}/api/auth/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: email.toUpperCase(), password }),
+  });
+  assert.equal(duplicateResponse.status, registrationResponse.status);
+  assert.deepEqual(await duplicateResponse.json(), registrationBody);
+  assert.equal(
+    await prisma.user.count({
+      where: {
+        email: { equals: email, mode: "insensitive" },
+        passwordHash: { not: null },
+      },
+    }),
+    1,
+    "Case-insensitive duplicate signup must not create another password account.",
+  );
+
+  const futureGoogleEmail = `future-google-${RUN_ID}@northwind.edu`;
+  const futureGoogleIdentity: GoogleIdentity = {
+    subject: `phase8-google-${RUN_ID}-reserved-email`,
+    email: futureGoogleEmail,
+    name: "Future Google identity",
+    avatarUrl: null,
+  };
+  assert.equal((await register(futureGoogleEmail)).status, 202);
+  const futurePasswordAccount = await prisma.user.findFirstOrThrow({
+    where: {
+      email: { equals: futureGoogleEmail, mode: "insensitive" },
+      passwordHash: { not: null },
+    },
+    select: { id: true, passwordHash: true },
+  });
+  createdUserIds.push(futurePasswordAccount.id);
+  identities.set("reserved-email", futureGoogleIdentity);
+  const reservedEmailStart = await startOAuth(baseUrl);
+  const reservedEmailCallback = await finishOAuth(
+    baseUrl,
+    reservedEmailStart,
+    "reserved-email",
+  );
+  assert.equal(reservedEmailCallback.status, 303);
+  const futureGoogleUser = await prisma.user.findUniqueOrThrow({
+    where: { googleAccountId: futureGoogleIdentity.subject },
+    select: { id: true, passwordHash: true },
+  });
+  assert.notEqual(futureGoogleUser.id, futurePasswordAccount.id);
+  assert.equal(futureGoogleUser.passwordHash, null);
+  assert.equal(
+    await prisma.user.count({
+      where: { email: { equals: futureGoogleEmail, mode: "insensitive" } },
+    }),
+    2,
+    "Google and password identities may share an email without linking.",
+  );
+
+  const invalidAttempts = await Promise.all([
+    fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email, password: "incorrect password" }),
+    }),
+    fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: `missing-${RUN_ID}@example.com`,
+        password,
+      }),
+    }),
+    fetch(`${baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: identities.get("valid-one")!.email,
+        password: "no password is set on this Google account",
+      }),
+    }),
+  ]);
+  assert.deepEqual(
+    await Promise.all(invalidAttempts.map((attempt) => attempt.json())),
+    [
+      { success: false, message: "Invalid email or password." },
+      { success: false, message: "Invalid email or password." },
+      { success: false, message: "Invalid email or password." },
+    ],
+  );
+  assert.ok(invalidAttempts.every((attempt) => attempt.status === 401));
+
+  const existingGoogleEmail = identities.get("valid-one")!.email;
+  const googleEmailRegistration = await register(existingGoogleEmail);
+  assert.equal(googleEmailRegistration.status, registrationResponse.status);
+  assert.deepEqual(await googleEmailRegistration.json(), registrationBody);
+  const existingGooglePasswordAccount = await prisma.user.findFirstOrThrow({
+    where: {
+      email: { equals: existingGoogleEmail, mode: "insensitive" },
+      passwordHash: { not: null },
+    },
+    select: { id: true, passwordHash: true },
+  });
+  createdUserIds.push(existingGooglePasswordAccount.id);
+  const existingGoogleAccount = await prisma.user.findUniqueOrThrow({
+    where: { googleAccountId: identities.get("valid-one")!.subject },
+    select: { id: true, passwordHash: true },
+  });
+  assert.notEqual(existingGooglePasswordAccount.id, existingGoogleAccount.id);
+  assert.equal(existingGoogleAccount.passwordHash, null);
+  const sameEmailPasswordLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: existingGoogleEmail, password }),
+  });
+  assert.equal(sameEmailPasswordLogin.status, 200);
+  assert.equal(
+    (await sameEmailPasswordLogin.json()).user.id,
+    existingGooglePasswordAccount.id,
+    "Password login must select the password identity, not the Google-only row.",
+  );
+
+  const secondEmail = `manual-second-${RUN_ID}@outlook.in`;
+  assert.equal((await register(secondEmail)).status, 202);
+  const secondAccount = await prisma.user.findFirstOrThrow({
+    where: {
+      email: { equals: secondEmail, mode: "insensitive" },
+      passwordHash: { not: null },
+    },
+    select: { id: true },
+  });
+  createdUserIds.push(secondAccount.id);
+
+  const preAuthenticationSession = await startOAuth(baseUrl);
+  const loginResponse = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: preAuthenticationSession.cookie,
+    },
+    body: JSON.stringify({ email: email.toUpperCase(), password }),
+  });
+  assert.equal(loginResponse.status, 200);
+  const authenticatedCookie = cookieFrom(loginResponse);
+  assert.notEqual(authenticatedCookie, preAuthenticationSession.cookie);
+  const loginBody = await loginResponse.json();
+  assert.equal(loginBody.user.id, account.id);
+  assert.equal(loginBody.user.hasGoogleAccount, false);
+  assert.equal(loginBody.user.hasPassword, true);
+  assert.equal("passwordHash" in loginBody.user, false);
+  assert.equal("password" in loginBody.user, false);
+  assert.equal(
+    (await request(baseUrl, "/api/auth/me", authenticatedCookie)).status,
+    200,
+  );
+  assert.equal(
+    (
+      await request(
+        baseUrl,
+        "/api/account/email-jobs",
+        authenticatedCookie,
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request(baseUrl, "/api/auth/me", preAuthenticationSession.cookie))
+      .status,
+    401,
+  );
+
+  const passwordOnlyJobId = await createOwnedEmailJob(account.id);
+  const secondLoginResponse = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: secondEmail, password }),
+  });
+  assert.equal(secondLoginResponse.status, 200);
+  const secondCookie = cookieFrom(secondLoginResponse);
+  const secondAccountBody = await secondLoginResponse.json();
+  assert.equal(secondAccountBody.user.id, secondAccount.id);
+  assert.equal(
+    (
+      await request(
+        baseUrl,
+        `/api/account/email-jobs/${passwordOnlyJobId}`,
+        secondCookie,
+      )
+    ).status,
+    404,
+  );
+
+  assert.equal(
+    (
+      await request(
+        baseUrl,
+        "/api/auth/logout",
+        authenticatedCookie,
+        "POST",
+      )
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request(baseUrl, "/api/auth/me", authenticatedCookie)).status,
+    401,
+  );
+
+}
+
+async function verifyAuthenticationRateLimiting(): Promise<void> {
+  const password = "rate-limit-test-password";
+  const email = `rate-limit-${RUN_ID}@example.com`;
+  const testUser = await prisma.user.create({
+    data: {
+      email,
+      name: "Rate Limit Test",
+      passwordHash: await bcrypt.hash(password, 12),
+    },
+    select: { id: true },
+  });
+  createdUserIds.push(testUser.id);
+
+  const harness = await listen(
+    createApp({
+      session: {
+        secret: TEST_SECRET,
+        prefix: `phase8-rate-test:${RUN_ID}:`,
+        secure: false,
+      },
+      auth: {
+        provider: mockGoogleProvider,
+        sessionSecretAvailable: () => true,
+        rateLimit: { keyPrefix: ISOLATED_RATE_LIMIT_PREFIX },
+      },
+    }),
+  );
+  try {
+    const requestSignup = () =>
+      fetch(`${harness.baseUrl}/api/auth/register`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      assert.equal((await requestSignup()).status, 400);
+    }
+    const signupLimited = await requestSignup();
+    assert.equal(signupLimited.status, 429);
+    assert.match((await signupLimited.json()).message, /5 minutes/);
+    const signupKeys = await redisConnection.keys(
+      `${ISOLATED_RATE_LIMIT_PREFIX}signup:*`,
+    );
+    assert.equal(signupKeys.length, 1);
+    const signupCooldown = await redisConnection.ttl(signupKeys[0]);
+    assert.ok(signupCooldown <= 300 && signupCooldown >= 280);
+
+    const requestLogin = (loginEmail: string, loginPassword: string) =>
+      fetch(`${harness.baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+    for (let attempt = 0; attempt < 29; attempt += 1) {
+      assert.equal(
+        (await requestLogin("invalid-email", "incorrect password")).status,
+        401,
+      );
+    }
+    const loginKeysBeforeSuccess = await redisConnection.keys(
+      `${ISOLATED_RATE_LIMIT_PREFIX}login-failed:*`,
+    );
+    assert.equal(loginKeysBeforeSuccess.length, 1);
+
+    const successfulLogin = await requestLogin(email, password);
+    assert.equal(successfulLogin.status, 200);
+    assert.equal(
+      await redisConnection.keys(
+        `${ISOLATED_RATE_LIMIT_PREFIX}login-failed:*`,
+      ).then((keys) => keys.length),
+      0,
+      "A successful login resets only the failed-login counter.",
+    );
+    assert.equal(
+      (await redisConnection.keys(`${ISOLATED_RATE_LIMIT_PREFIX}signup:*`))
+        .length,
+      1,
+      "Signup and failed-login counters are independent.",
+    );
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      assert.equal(
+        (await requestLogin("invalid-email", "incorrect password")).status,
+        401,
+      );
+    }
+    const loginLimited = await requestLogin("invalid-email", "incorrect password");
+    assert.equal(loginLimited.status, 429);
+    assert.match((await loginLimited.json()).message, /5 minutes/);
+    const failedLoginKeys = await redisConnection.keys(
+      `${ISOLATED_RATE_LIMIT_PREFIX}login-failed:*`,
+    );
+    assert.equal(failedLoginKeys.length, 1);
+    const loginCooldown = await redisConnection.ttl(failedLoginKeys[0]);
+    assert.ok(loginCooldown <= 300 && loginCooldown >= 280);
+  } finally {
+    await stopServer(harness.server);
+    await cleanupRedisSessions(ISOLATED_RATE_LIMIT_PREFIX);
+  }
+}
+
+async function verifyGooglePasswordReauthentication(
+  baseUrl: string,
+): Promise<void> {
+  const googleLogin = await login(baseUrl, "valid-two");
+  const password = "new Google account password";
+
+  async function reauthenticate(code: string): Promise<Response> {
+    const start = await startOAuth(
+      baseUrl,
+      "/api/auth/google/reauth",
+      googleLogin.cookie,
+    );
+    assert.equal(start.authorizationUrl.searchParams.get("prompt"), "login");
+    assert.equal(start.authorizationUrl.searchParams.get("max_age"), "0");
+    return finishOAuth(baseUrl, start, code);
+  }
+
+  assert.equal((await reauthenticate("reauth-no-auth-time")).status, 401);
+  assert.equal((await reauthenticate("reauth-old")).status, 401);
+  assert.equal((await reauthenticate("reauth-other")).status, 403);
+
+  const noMarkerResponse = await fetch(`${baseUrl}/api/auth/password`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: googleLogin.cookie,
+    },
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(noMarkerResponse.status, 403);
+
+  const validStart = await startOAuth(
+    baseUrl,
+    "/api/auth/google/reauth",
+    googleLogin.cookie,
+  );
+  const callback = await finishOAuth(baseUrl, validStart, "reauth-valid");
+  assert.equal(callback.status, 303);
+  const destination = new URL(callback.headers.get("location") ?? "");
+  assert.equal(destination.pathname, "/settings");
+  assert.equal(destination.searchParams.get("passwordSetup"), "verified");
+  const sessionCookie = cookieFrom(callback);
+  assert.equal(sessionCookie, googleLogin.cookie);
+
+  const setPasswordResponse = await fetch(`${baseUrl}/api/auth/password`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: sessionCookie,
+    },
+    body: JSON.stringify({ password }),
+  });
+  assert.equal(setPasswordResponse.status, 200);
+  const result = await setPasswordResponse.json();
+  assert.equal(result.user.hasGoogleAccount, true);
+  assert.equal(result.user.hasPassword, true);
+  assert.equal("passwordHash" in result.user, false);
+
+  const linkedUser = await prisma.user.findUniqueOrThrow({
+    where: { googleAccountId: identities.get("valid-two")!.subject },
+    select: { id: true, email: true, passwordHash: true },
+  });
+  assert.ok(linkedUser.passwordHash);
+  assert.equal(await bcrypt.compare(password, linkedUser.passwordHash), true);
+
+  const replayResponse = await fetch(`${baseUrl}/api/auth/password`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: sessionCookie,
+    },
+    body: JSON.stringify({ password: "another replacement password" }),
+  });
+  assert.equal(replayResponse.status, 403);
+
+  const passwordLoginResponse = await fetch(`${baseUrl}/api/auth/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: linkedUser.email, password }),
+  });
+  assert.equal(passwordLoginResponse.status, 200);
+
+  const separateGoogleLogin = await login(baseUrl, "valid-one");
+  const conflictingReauthStart = await startOAuth(
+    baseUrl,
+    "/api/auth/google/reauth",
+    separateGoogleLogin.cookie,
+  );
+  const conflictingReauth = await finishOAuth(
+    baseUrl,
+    conflictingReauthStart,
+    "reauth-conflict",
+  );
+  assert.equal(conflictingReauth.status, 303);
+  const conflictingSetPassword = await fetch(`${baseUrl}/api/auth/password`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie: separateGoogleLogin.cookie,
+    },
+    body: JSON.stringify({ password: "another independent password" }),
+  });
+  assert.equal(
+    conflictingSetPassword.status,
+    409,
+    "A Google identity must not overwrite an existing separate password identity.",
+  );
+}
+
 async function verifyOAuthExpiryAndLocalRestrictions(
   baseUrl: string,
 ): Promise<void> {
@@ -445,6 +945,12 @@ async function verifyOAuthExpiryAndLocalRestrictions(
         secret: TEST_SECRET,
         prefix: `phase8-unconfigured:${RUN_ID}:`,
         secure: false,
+      },
+      auth: {
+        provider: {
+          ...mockGoogleProvider,
+          isConfigured: () => false,
+        },
       },
     }),
   );
@@ -541,6 +1047,7 @@ async function cleanupFixtures(): Promise<void> {
     });
   });
   await cleanupRedisSessions(SESSION_PREFIX);
+  await cleanupRedisSessions(AUTH_RATE_LIMIT_PREFIX);
   await cleanupRedisSessions(EXPIRED_SESSION_PREFIX);
   await cleanupRedisSessions(EXPIRED_STATE_PREFIX);
 }
@@ -578,11 +1085,20 @@ async function main(): Promise<void> {
         auth: {
           provider: mockGoogleProvider,
           sessionSecretAvailable: () => true,
+          rateLimit: {
+            keyPrefix: AUTH_RATE_LIMIT_PREFIX,
+            failedLoginMaxAttempts: 100,
+            signupMaxAttempts: 100,
+            auxiliaryMaxAttempts: 100,
+          },
         },
       }),
     );
 
     await verifyGoogleFlows(primaryServer.baseUrl);
+    await verifyManualAuthentication(primaryServer.baseUrl);
+    await verifyGooglePasswordReauthentication(primaryServer.baseUrl);
+    await verifyAuthenticationRateLimiting();
     await verifyOAuthExpiryAndLocalRestrictions(primaryServer.baseUrl);
     assert.deepEqual(
       await captureEtherealBaseline(localOwner.id),

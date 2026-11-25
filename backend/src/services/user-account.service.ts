@@ -7,6 +7,8 @@ export interface PublicUserProfile {
   email: string;
   name: string;
   avatarUrl: string | null;
+  hasGoogleAccount: boolean;
+  hasPassword: boolean;
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -23,12 +25,16 @@ export function toPublicUserProfile(user: {
   email: string;
   name: string;
   avatarUrl: string | null;
+  googleAccountId: string | null;
+  passwordHash: string | null;
 }): PublicUserProfile {
   return {
     id: user.id,
     email: user.email,
     name: user.name,
     avatarUrl: user.avatarUrl,
+    hasGoogleAccount: user.googleAccountId !== null,
+    hasPassword: user.passwordHash !== null,
   };
 }
 
@@ -37,7 +43,14 @@ export async function findOrCreateGoogleUser(
 ): Promise<PublicUserProfile> {
   const existing = await prisma.user.findUnique({
     where: { googleAccountId: identity.subject },
-    select: { id: true, email: true, name: true, avatarUrl: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      avatarUrl: true,
+      googleAccountId: true,
+      passwordHash: true,
+    },
   });
   if (existing) {
     if (existing.email.toLowerCase() !== identity.email.toLowerCase()) {
@@ -46,22 +59,16 @@ export async function findOrCreateGoogleUser(
     const updated = await prisma.user.update({
       where: { id: existing.id },
       data: { email: identity.email, name: identity.name, avatarUrl: identity.avatarUrl },
-      select: { id: true, email: true, name: true, avatarUrl: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatarUrl: true,
+        googleAccountId: true,
+        passwordHash: true,
+      },
     });
     return toPublicUserProfile(updated);
-  }
-
-  const emailOwner = await prisma.user.findFirst({
-    where: {
-      email: {
-        equals: identity.email,
-        mode: "insensitive",
-      },
-    },
-    select: { id: true },
-  });
-  if (emailOwner) {
-    throw new HttpError(409, "This email is already associated with another account.");
   }
 
   try {
@@ -72,7 +79,14 @@ export async function findOrCreateGoogleUser(
         name: identity.name,
         avatarUrl: identity.avatarUrl,
       },
-      select: { id: true, email: true, name: true, avatarUrl: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatarUrl: true,
+        googleAccountId: true,
+        passwordHash: true,
+      },
     });
     return toPublicUserProfile(created);
   } catch (error) {
@@ -82,7 +96,14 @@ export async function findOrCreateGoogleUser(
 
     const racedLogin = await prisma.user.findUnique({
       where: { googleAccountId: identity.subject },
-      select: { id: true, email: true, name: true, avatarUrl: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatarUrl: true,
+        googleAccountId: true,
+        passwordHash: true,
+      },
     });
     if (
       racedLogin &&
@@ -97,7 +118,24 @@ export async function findOrCreateGoogleUser(
 export async function findUserProfile(userId: string): Promise<PublicUserProfile | null> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, avatarUrl: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      avatarUrl: true,
+      googleAccountId: true,
+      passwordHash: true,
+    },
   });
   return user ? toPublicUserProfile(user) : null;
+}
+
+export async function findGoogleAccountId(
+  userId: string,
+): Promise<string | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { googleAccountId: true },
+  });
+  return user?.googleAccountId ?? null;
 }

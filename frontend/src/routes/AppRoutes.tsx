@@ -50,7 +50,6 @@ const SlackIntegrationPage = lazy(() =>
     default: module.SlackIntegrationPage,
   })),
 );
-
 export function AppRoutes() {
   return (
     <Suspense
