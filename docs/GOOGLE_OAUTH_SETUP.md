@@ -58,7 +58,16 @@ The OAuth callback uses a ten-minute session-bound state transaction, nonce and 
 
 ## Production and troubleshooting
 
-- Production callback and frontend URLs must use HTTPS. Register the exact HTTPS callback in Google Cloud and set the matching `GOOGLE_CALLBACK_URL` and `FRONTEND_URL`.
+- The deployed Vercel frontend proxies `/api/*` to Render. Set Vercel's `VITE_API_BASE_URL=/api`; do not point browser requests directly at the Render hostname.
+- Use the stable Production domain assigned to the Vercel project. If it is `https://<VERCEL_PROJECT>.vercel.app`, register this exact Google redirect URI and set the same value for `GOOGLE_CALLBACK_URL`:
+
+  ```text
+  https://<VERCEL_PROJECT>.vercel.app/api/auth/google/callback
+  ```
+
+- Set backend `FRONTEND_URL` to the origin only: `https://<VERCEL_PROJECT>.vercel.app`. There is no Render-domain OAuth callback in this proxy setup. The project-specific Vercel hostname is not known until Vercel creates the project.
+- Vercel external rewrites proxy the callback request and response while keeping the browser URL on the Vercel origin. The existing production `Secure`, `HttpOnly`, `SameSite=Lax` cookie is first-party on that origin; OAuth state, nonce, PKCE, and session rotation remain enabled.
+- Production callback and frontend URLs must use HTTPS. Never change the callback URI without updating the Google Cloud Console and `GOOGLE_CALLBACK_URL` together.
 - Use a stable, unpredictable `SESSION_SECRET` of at least 32 characters. Never reuse the Google client secret as the session secret.
 - Keep OAuth secrets out of `VITE_*` variables, screenshots, logs, source control, and support messages.
 - A disabled sign-in button means `VITE_GOOGLE_OAUTH_ENABLED` is false or the build was not restarted. A backend `503` means the backend client values or session secret are missing/invalid.

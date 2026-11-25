@@ -147,29 +147,29 @@ The original company assignment brief was not present in the repository, so no a
 
 #### Vercel frontend
 
-Create a Vercel project with the repository's `frontend` directory as its Root Directory. [frontend/vercel.json](./frontend/vercel.json) configures the Vite build and SPA fallback. Set these Vercel environment variables for the Production environment:
+Create a Vercel project with the repository's `frontend` directory as its Root Directory. [frontend/vercel.json](./frontend/vercel.json) proxies `/api/*` to `https://reachinbox-api.onrender.com/api/*` before the SPA fallback and marks API responses `no-store`. The browser uses the Vercel project origin for both the UI and API, so the existing `HttpOnly`, `SameSite=Lax`, `Secure` production cookie remains first-party; OAuth callbacks also return to this origin and are proxied to Render. The rewrite target must match the actual Render service hostname if Render assigns a different one.
 
 | Variable | Value |
 | --- | --- |
-| `VITE_API_BASE_URL` | `https://<RENDER_API_HOST>/api` |
+| `VITE_API_BASE_URL` | `/api` |
 | `VITE_GOOGLE_OAUTH_ENABLED` | `true` |
 | `VITE_SLACK_OAUTH_ENABLED` | `true` only if Slack OAuth is configured |
 | `VITE_LOCAL_TEST_MODE` | `false` |
 | `VITE_MOCK_MODE` | `false` |
 
-Build command: `npm run build`; output directory: `dist`. Redeploy after setting environment variables.
+Vercel's default `https://<VERCEL_PROJECT>.vercel.app` production domain is sufficient; no custom domain is needed. Build command: `npm run build`; output directory: `dist`. Redeploy after setting environment variables.
 
 #### Render API and worker
 
-The root [render.yaml](./render.yaml) defines separate API and BullMQ worker services, PostgreSQL, and a private Redis-compatible Key Value service. Review the generated blueprint and select plans suitable for the expected load before applying it. The blueprint does not create Elasticsearch; configure a separate HTTPS Elasticsearch service and its credentials.
+The root [render.yaml](./render.yaml) defines separate API and BullMQ worker services, PostgreSQL, and a private Redis-compatible Key Value service. The Render API's default `https://reachinbox-api.onrender.com` hostname is the Vercel proxy target. The blueprint uses Render's free web-service plan and minimum paid worker/database/Key Value plans; applying it may incur charges. It is not applied here. For the existing Elasticsearch API compatibility, the quickest managed option is an Elastic Cloud Hosted proof-of-concept deployment; use its HTTPS endpoint and API key or basic credentials. The blueprint does not create Elasticsearch. Without Elasticsearch, authenticated email search returns unavailable; the missing original assignment brief means I cannot determine whether the assignment allows omitting search infrastructure.
 
-Set these Render values using the actual domains assigned to your Vercel and Render projects. Keep secrets in Render's environment settings:
+Set these Render values using the stable Vercel production domain. Keep secrets in Render's environment settings:
 
 | Variable | Required value |
 | --- | --- |
-| `FRONTEND_URL` | Exact Vercel origin, e.g. `https://<VERCEL_HOST>` (no path) |
-| `GOOGLE_CALLBACK_URL` | `https://<RENDER_API_HOST>/api/auth/google/callback` |
-| `SLACK_REDIRECT_URI` | `https://<RENDER_API_HOST>/api/slack/callback` |
+| `FRONTEND_URL` | Exact Vercel origin, e.g. `https://<VERCEL_PROJECT>.vercel.app` (no path) |
+| `GOOGLE_CALLBACK_URL` | `https://<VERCEL_PROJECT>.vercel.app/api/auth/google/callback` |
+| `SLACK_REDIRECT_URI` | `https://<VERCEL_PROJECT>.vercel.app/api/slack/callback` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Web OAuth credentials |
 | `SESSION_SECRET` | New random secret of at least 32 characters |
 | `ELASTICSEARCH_URL` | `https://<ELASTICSEARCH_HOST>` |
@@ -178,11 +178,9 @@ Set these Render values using the actual domains assigned to your Vercel and Ren
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TOKEN_ENCRYPTION_KEY` | Required only when enabling Slack OAuth; preserve the encryption key for existing encrypted tokens |
 | `SLACK_NOTIFICATIONS_ENABLED` | Keep `false` unless live Slack notifications are specifically approved and configured |
 
-Important: the session cookie is `SameSite=Lax`. The default `*.vercel.app` and `*.onrender.com` hosts are cross-site, so use HTTPS custom domains under the same registrable domain (for example `app.example.com` on Vercel and `api.example.com` on Render). Do not change the cookie to `SameSite=None` without adding appropriate CSRF protection.
+Add the two Vercel callback URLs to the Google and Slack app configurations, and set `VITE_API_BASE_URL=/api`. The frontend starts OAuth through the same `/api` proxy; the browser's first-party Lax session cookie is sent on the provider's top-level callback GET. OAuth state validation and authenticated Slack callback checks remain enabled. Do not change cookie or CSRF behavior. Set `DATABASE_URL` and `REDIS_URL` through the Render blueprint's linked services. Production must use `NODE_ENV=production`, `EMAIL_DELIVERY_MODE=simulated`, and `LOCAL_TEST_API_ENABLED=false`; do not replace these with real-email delivery settings.
 
-Add the two callback URLs to the corresponding Google and Slack app configurations. Set `DATABASE_URL` and `REDIS_URL` through the Render blueprint's linked services. Production must use `NODE_ENV=production`, `EMAIL_DELIVERY_MODE=simulated`, and `LOCAL_TEST_API_ENABLED=false`; do not replace these with real-email delivery settings.
-
-The Render start commands run `npm run db:deploy` before starting the API and worker, then start `npm start` and `npm run worker` respectively. The backend build is `npm ci && npm run prisma:generate && npm run build`. The frontend build is `npm ci && npm run build`. This configuration is prepared but has not been deployed or validated against live Vercel, Render, or Elasticsearch accounts. A production rollout also needs an operator to configure services and secrets, apply provider callback settings, and verify database migrations, OAuth, CORS, queue processing, and TLS without enabling real external notifications.
+The Render start commands run `npm run db:deploy` before starting the API and worker, then start `npm start` and `npm run worker` respectively. The backend build is `npm ci && npm run prisma:generate && npm run build`. The frontend build is `npm ci && npm run build`. This configuration is prepared but has not been deployed or validated against live Vercel, Render, or Elasticsearch accounts. A production rollout also needs an operator to configure services and secrets, apply provider callback settings, and verify database migrations, OAuth, proxy cookie forwarding, queue processing, and TLS without enabling real external notifications.
 
 ### Submission documentation
 

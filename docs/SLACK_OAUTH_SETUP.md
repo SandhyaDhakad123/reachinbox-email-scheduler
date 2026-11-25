@@ -56,9 +56,19 @@ The app requests only the Slack **bot token** scope `chat:write`. It does not re
 
 The notification outbox is durable, idempotent, owner-scoped, rate-limited, and limited to safe fictional test metadata. A manual notification request requires an eligible record owned by the authenticated Google user and a unique `Idempotency-Key`. The per-user manual request limit is three per minute. Tokens are not returned by the status API.
 
+### Production callback through Vercel
+
+The deployed Vercel frontend proxies `/api/*` to Render, so Slack OAuth uses the Vercel Production domain for its callback. If Vercel assigns `https://<VERCEL_PROJECT>.vercel.app`, add this exact URL to Slack **Redirect URLs** and set it as `SLACK_REDIRECT_URI` in Render:
+
+```text
+https://<VERCEL_PROJECT>.vercel.app/api/slack/callback
+```
+
+Set Render `FRONTEND_URL` to `https://<VERCEL_PROJECT>.vercel.app` and Vercel `VITE_API_BASE_URL=/api`. The actual project hostname is assigned by Vercel and must be copied exactly; no custom domain is required. The callback remains a top-level GET through the same origin, preserving the existing secure Lax session cookie, authenticated-user check, and state validation. Keep `SLACK_NOTIFICATIONS_ENABLED=false`.
+
 **Local development does not publish Slack messages.** `startSlackNotificationPublisher()` runs only when `NODE_ENV=production` and `SLACK_NOTIFICATIONS_ENABLED=true`. Setting only the flag in development does not enable posting. Keep the flag `false` while completing OAuth setup. Live posting requires an explicitly authorized production-like environment, HTTPS callback URLs, a Google-authenticated user, and an approved test workspace/channel.
 
-The local test scheduler writes jobs for a fixed development owner, not for the Google-authenticated Slack owner. It is therefore not evidence of live Slack lifecycle notifications for that user. The authenticated account routes currently read email jobs but do not expose an authenticated campaign creation flow. Do not create production test jobs by editing the database directly. If no eligible owned fictional job exists, mark live notification delivery as pending rather than bypassing the ownership checks.
+The authenticated account flow can create campaigns for the signed-in user, but delivery remains simulated/test-only and Slack publishing remains disabled by default. Do not create production test jobs by editing the database directly or enable live notifications without explicit approval.
 
 There is no UI control that sends a live Slack test message. The backend's `POST /api/slack/test-notification` endpoint can queue a notification only for an eligible owned fictional email/campaign record, and only the production-configured publisher delivers it. The mocked Phase 9 verifier tests the behavior without contacting Slack.
 

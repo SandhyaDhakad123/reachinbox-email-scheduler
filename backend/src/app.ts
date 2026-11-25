@@ -40,6 +40,10 @@ export function createApp(options: AppOptions = {}): Express {
       credentials: true,
     }),
   );
+  app.use("/api", (_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader("Cache-Control", "no-store, max-age=0");
+    next();
+  });
   app.use(express.json());
   app.use(createSessionMiddleware(options.session));
 
