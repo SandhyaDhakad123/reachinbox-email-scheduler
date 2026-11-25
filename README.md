@@ -19,11 +19,134 @@ ReachInbox is a local-development email scheduling sandbox. PostgreSQL is the so
 | Local test workspace and protected frontend routes | Implemented; local browser access is not a Google-authenticated session |
 | Simulated delivery | Implemented; produces synthetic results and never connects to SMTP |
 | Ethereal fake-SMTP test path | Implemented for fictional recipients only; it is not real-inbox delivery |
-| Google and Slack OAuth integrations | Code paths implemented, but provider credentials are unconfigured and live provider flows are unverified |
-| OAuth/provider behavior in integration verifiers | Mocked; no external provider requests are made |
+| Google and Slack OAuth integrations | Backend code implemented; configure credentials in ignored environment files and verify provider flows manually |
+| Slack notifications | Durable outbox and production-only publisher implemented; live posting is opt-in and was not exercised |
+| OAuth/provider behavior in integration verifiers | Mocked; no external provider requests are made by the verification suite |
 | Rich-text formatting, uploaded attachments, archive/delete, production deployment, and real-recipient delivery | Unsupported |
 
-For the system diagram, data flow, and security boundaries, see [Architecture](./docs/ARCHITECTURE.md). Setup and test walkthroughs are in [Local Demo](./docs/DEMO.md) and [Verification Results](./docs/TESTING.md).
+The checked-in environment templates contain placeholders only. Live `.env` files are intentionally ignored and must be configured locally. OAuth setup guides, the requirement-by-requirement audit, manual actions, and final report are linked below.
+
+### Architecture at a glance
+
+```mermaid
+flowchart LR
+  Browser[React + Vite UI] -->|HTTP| API[Express API]
+  API --> PG[(PostgreSQL source of truth)]
+  API -->|Transactional outbox| PG
+  PG --> Publisher[Backend outbox publishers]
+  Publisher -->|Stable job IDs| Redis[(Redis + BullMQ)]
+  Worker[Separate worker process] --> Redis
+  Worker --> PG
+  Worker -->|Simulated mode| Fake[Simulated delivery]
+  Worker -->|Opt-in test mode only| SMTP[Ethereal fake SMTP]
+  PG -->|Search projection outbox| Publisher
+  Publisher --> ES[(Elasticsearch)]
+  Publisher -->|Production + explicit flag only| Slack[Slack test channel]
+```
+
+PostgreSQL is authoritative. BullMQ carries work, while Elasticsearch is a rebuildable search projection. The local UI and local test API are for development; the simulated worker never connects to SMTP. See [Architecture](./docs/ARCHITECTURE.md) for consistency and security details.
+
+### Repository map
+
+| Path | Contents |
+| --- | --- |
+| `backend/src/` | Express API, OAuth, scheduling services, queue worker, and verification scripts |
+| `backend/prisma/` | PostgreSQL schema and additive migrations |
+| `frontend/src/` | React routes, pages, UI components, and API clients |
+| `docs/` | Architecture, API, tests, demo, screenshots, audit, and manual setup guides |
+| `docker-compose.yml` | Local PostgreSQL, Redis, and Elasticsearch services |
+| `.env.example`, `backend/.env.example`, `frontend/.env.example` | Safe configuration templates; no live credentials |
+
+### Quick start (local simulated workflow)
+
+Use Node.js 24, npm, and Docker Desktop with Docker Compose. Create a local file from each template only if the corresponding `.env` does not already exist. Set a local PostgreSQL password in the root `.env`, and make `DATABASE_URL` in `backend/.env` match it. Do not replace existing local environment files.
+
+For the local browser test workflow, set `NODE_ENV=development` and `LOCAL_TEST_API_ENABLED=true` in `backend/.env`. In `frontend/.env`, use `VITE_LOCAL_TEST_MODE=true`, `VITE_MOCK_MODE=false`, and keep `VITE_GOOGLE_OAUTH_ENABLED=false` and `VITE_SLACK_OAUTH_ENABLED=false` unless the corresponding provider is configured manually.
+
+```powershell
+# From the repository root; only copy files that do not already exist.
+if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
+if (-not (Test-Path 'backend\.env')) { Copy-Item 'backend\.env.example' 'backend\.env' }
+if (-not (Test-Path 'frontend\.env')) { Copy-Item 'frontend\.env.example' 'frontend\.env' }
+docker compose up -d
+docker compose ps
+```
+
+After the three infrastructure services are healthy, use separate terminals. Reuse an existing process rather than starting a duplicate:
+
+```powershell
+# Terminal 1
+Set-Location backend
+npm ci
+npm run db:deploy
+npm run prisma:generate
+# Only if the fixed local identity/senders are missing; see docs/DEMO.md.
+npm run seed:local
+npm run dev
+```
+
+```powershell
+# Terminal 2 - simulated delivery only
+Set-Location backend
+$env:EMAIL_DELIVERY_MODE = 'simulated'
+$env:EMAIL_WORKER_CONCURRENCY = '1'
+npm run worker
+```
+
+```powershell
+# Terminal 3
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`, choose **Enter local test workspace**, and use only fictional `@example.com` recipients. This local browser flag is not an authenticated Google session. See [Local Demo](./docs/DEMO.md) for complete startup, verification, and shutdown instructions.
+
+### Environment variable reference
+
+Keep actual values in ignored environment files. Never put backend secrets in `frontend/.env`; Vite `VITE_*` values are public in the browser bundle.
+
+| File / variable | Purpose and constraints |
+| --- | --- |
+| Root `.env`: `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Local PostgreSQL database identity; set a strong local password. Compose requires the password. |
+| Root `.env`: `POSTGRES_PORT`, `REDIS_PORT`, `ELASTICSEARCH_PORT` | Host ports for the local Compose services; defaults are `5432`, `6379`, and `9200`. |
+| `backend/.env`: `PORT`, `NODE_ENV` | API port (default `4000`) and runtime environment. Local test routes require `development`. |
+| `backend/.env`: `DATABASE_URL` | PostgreSQL connection string; keep it consistent with root Compose credentials/port. |
+| `backend/.env`: `REDIS_URL` or `REDIS_HOST`, `REDIS_PORT` | Redis connection. `REDIS_URL`, when present, takes precedence over host/port. |
+| `backend/.env`: `ELASTICSEARCH_URL` | Elasticsearch HTTP(S) endpoint; local default is `http://127.0.0.1:9200`. |
+| `backend/.env`: `LOCAL_TEST_API_ENABLED` | Must be `true` together with `NODE_ENV=development` to expose loopback-only test routes; template defaults to `false`. |
+| `backend/.env`: `LOCAL_TEST_BATCH_LIMIT` | Maximum local test recipients; hard-capped at five. |
+| `backend/.env`: `MIN_TEST_SEND_DELAY_SECONDS` | Minimum simulated/Ethereal pacing; at least 10 seconds. |
+| `backend/.env`: `EMAIL_DELIVERY_MODE` | `ethereal` or `simulated`; default is `ethereal`. Use `simulated` for safe local runs. |
+| `backend/.env`: `EMAIL_WORKER_CONCURRENCY` | Defaults to one; Ethereal mode is limited to one and simulated mode allows at most 16. |
+| `backend/.env`: `SIMULATED_MIN_SEND_DELAY_MS`, `SIMULATED_DELIVERY_LATENCY_MS` | Simulated-mode pacing and fake delivery latency; these do not change SMTP behavior. |
+| `backend/.env`: `BULLMQ_ATTEMPTS`, `BULLMQ_RETRY_DELAY_MS` | Bounded queue retry count/backoff; defaults are 3 attempts and 1000 ms. |
+| `backend/.env`: `OUTBOX_POLL_INTERVAL_MS`, `OUTBOX_STALE_AFTER_MS` | Durable outbox polling and interrupted-claim recovery; defaults are 30000 ms and 60000 ms. |
+| `backend/.env`: `ETHEREAL_TEST_ACCOUNTS`, `ETHEREAL_PRIMARY_EMAIL`, `ETHEREAL_PRIMARY_USERNAME`, `ETHEREAL_PRIMARY_PASSWORD`, and `ETHEREAL_SECONDARY_EMAIL`, `ETHEREAL_SECONDARY_USERNAME`, `ETHEREAL_SECONDARY_PASSWORD` | Optional fake-SMTP test accounts only. Keep credentials private; transport is fixed to Ethereal and recipients remain fictional. |
+| `backend/.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Web OAuth client credentials; server-side only. |
+| `backend/.env`: `GOOGLE_CALLBACK_URL` | Exact OAuth redirect URI; local default: `http://localhost:4000/api/auth/google/callback`. |
+| `backend/.env`: `SESSION_SECRET`, `FRONTEND_URL` | Use a session secret of at least 32 characters and the exact frontend origin (`http://localhost:5173` locally). |
+| `backend/.env`: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | Slack app credentials; server-side only. |
+| `backend/.env`: `SLACK_REDIRECT_URI` | Exact Slack callback; local default: `http://localhost:4000/api/slack/callback`. |
+| `backend/.env`: `SLACK_TOKEN_ENCRYPTION_KEY` | Base64-encoded 32-byte key used for AES-256-GCM token encryption; preserve it while ciphertext exists. |
+| `backend/.env`: `SLACK_NOTIFICATIONS_ENABLED` | Defaults to `false`. Live publisher additionally requires `NODE_ENV=production`; enabling it can send real Slack messages. |
+| `frontend/.env`: `VITE_API_BASE_URL` | Backend API base URL; local default: `http://localhost:4000/api`. |
+| `frontend/.env`: `VITE_MOCK_MODE`, `VITE_LOCAL_TEST_MODE` | Development-only UI modes; local test access defaults on in the template, mock mode off. |
+| `frontend/.env`: `VITE_GOOGLE_OAUTH_ENABLED`, `VITE_SLACK_OAUTH_ENABLED` | Public UI feature switches, both default to `false`; they do not configure backend credentials or security. |
+
+For OAuth setup and the exact scopes, see [Google OAuth setup](./docs/GOOGLE_OAUTH_SETUP.md) and [Slack OAuth setup](./docs/SLACK_OAUTH_SETUP.md). Live provider flows and Slack posting require a human to configure and authorize a test account; no credentials are checked in.
+
+### Submission documentation
+
+- [Assignment compliance audit](./docs/PHASE20_ASSIGNMENT_AUDIT.md)
+- [Google OAuth setup](./docs/GOOGLE_OAUTH_SETUP.md)
+- [Slack OAuth and notification setup](./docs/SLACK_OAUTH_SETUP.md)
+- [Manual setup checklist](./docs/MANUAL_SETUP_CHECKLIST.md)
+- [Final implementation report](./docs/FINAL_IMPLEMENTATION_REPORT.md)
+- [API reference](./docs/API.md), [Verification results](./docs/TESTING.md), and [Demo walkthrough](./docs/DEMO.md)
+- [Phase 18–19 application screenshots](./docs/phase18-19-screenshots/)
+
+The implementation history below records earlier phase-specific decisions; the current overall status and limitations above take precedence where later phases supersede an earlier phase's state.
 
 ## Infrastructure Setup
 

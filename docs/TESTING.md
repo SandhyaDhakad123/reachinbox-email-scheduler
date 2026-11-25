@@ -95,3 +95,17 @@ No separate exploitability audit was performed for this visual pass; the checks 
 - No production deployment, public-network exposure, or real-recipient delivery was tested.
 - Fonts and exact assets differ because no editable Figma source or downloadable font assets were supplied.
 - Rich-text editing, attachment upload, and archive/delete actions remain unsupported.
+
+## Phase 20 submission readiness check
+
+This phase made documentation-only changes; application code, dependency manifests, database schema, and screenshots were not changed. To avoid repeating the already-recorded Phase 18–19 integration suite, no backend/frontend test or dependency-audit command was rerun for these documentation edits.
+
+Read-only checks performed:
+
+- The existing backend returned `OK` at `http://localhost:4000/api/health`; the existing Vite and backend listeners were reused, not duplicated.
+- `docker ps` showed the existing PostgreSQL, Redis, and Elasticsearch containers healthy.
+- `GET /api/dev/queue/monitor` returned healthy BullMQ/Redis with 0 waiting, 0 active, and 0 delayed jobs. PostgreSQL lifecycle counts were 0 scheduled, 0 processing, 0 deferred, and 2 sent; the two preserved Sent records were not modified.
+- `git check-ignore -v .env backend/.env frontend/.env` confirmed all three real environment files remain ignored. Their contents were not read.
+- Google and Slack implementation was reviewed in source. Provider operations were not initiated. The checked-in templates retain empty credential placeholders, and the OAuth verification remains mocked as recorded above.
+
+The local Slack publisher is intentionally production-gated: it requires both `NODE_ENV=production` and `SLACK_NOTIFICATIONS_ENABLED=true`. Local test scheduling is owned by a fixed development identity rather than a Google-authenticated Slack user, so the local sandbox cannot demonstrate a live user-owned lifecycle notification. Human setup and the exact limitation are documented in `GOOGLE_OAUTH_SETUP.md`, `SLACK_OAUTH_SETUP.md`, `PHASE20_ASSIGNMENT_AUDIT.md`, and `MANUAL_SETUP_CHECKLIST.md`.

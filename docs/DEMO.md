@@ -1,52 +1,56 @@
 # Local Demo and Assignment Checklist
 
-This short demo uses simulated delivery only. It never connects to SMTP and never sends real email.
+This five-minute walkthrough uses the real local UI/backend and simulated delivery only. It does not connect to SMTP, Google, or Slack and never sends real email. For provider setup values and human-only steps, see [Google OAuth setup](./GOOGLE_OAUTH_SETUP.md), [Slack OAuth setup](./SLACK_OAUTH_SETUP.md), and the [manual checklist](./MANUAL_SETUP_CHECKLIST.md).
 
-## Prerequisites
+## Prerequisites and safe first-time setup
 
-- Node.js 24 and npm.
-- Docker Desktop with Docker Compose.
-- Safe local values configured in the ignored root `.env`, `backend/.env`, and `frontend/.env`.
-- `backend/.env` has `NODE_ENV=development` and `LOCAL_TEST_API_ENABLED=true`.
-- `frontend/.env` has `VITE_LOCAL_TEST_MODE=true`, `VITE_MOCK_MODE=false`, and `VITE_API_BASE_URL=http://localhost:4000/api`.
-- Do not print or share environment-file values. Do not overwrite an existing local `.env`.
-
-For a fresh checkout only, create local environment files only when they are absent; never overwrite existing files. Set a local PostgreSQL password in the root `.env` and make `DATABASE_URL` match it in `backend/.env`. Enable the local test API in development. For a simulated-only demo, Ethereal credentials are not used; the idempotent seed can create local sender metadata without them. Run seeding only when the local test identity or senders are missing.
+- Node.js 24, npm, and Docker Desktop with Docker Compose.
+- Existing local `.env` files are private and must not be overwritten, printed, or shared.
+- For a fresh checkout only, copy each template if the destination does not exist. Set a local root `POSTGRES_PASSWORD` and match `DATABASE_URL` in `backend/.env`.
+- Local test mode requires backend `NODE_ENV=development` and `LOCAL_TEST_API_ENABLED=true`; frontend `VITE_LOCAL_TEST_MODE=true`, `VITE_MOCK_MODE=false`, and `VITE_API_BASE_URL=http://localhost:4000/api`.
+- OAuth UI switches should stay `false` unless the corresponding credentials are configured by the account owner.
 
 ```powershell
+# From the project root. These guards never overwrite an existing environment file.
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env' }
 if (-not (Test-Path 'backend\.env')) { Copy-Item 'backend\.env.example' 'backend\.env' }
 if (-not (Test-Path 'frontend\.env')) { Copy-Item 'frontend\.env.example' 'frontend\.env' }
+docker compose up -d
+docker compose ps
+```
+
+Wait for PostgreSQL, Redis, and Elasticsearch to show healthy. Install from lockfiles and apply migrations only when setting up a fresh checkout:
+
+```powershell
 Set-Location backend
 npm ci
 npm run db:deploy
 npm run prisma:generate
+# Run only if the fixed local test identity/senders are missing.
 npm run seed:local
 ```
 
-Install frontend dependencies separately with `npm ci` from `frontend/`. The backend/frontend `.env.example` files contain safe placeholders; configure the local values manually in ignored `.env` files before starting services.
+In another terminal, install frontend dependencies with `npm ci` from `frontend/`. The local seed creates test sender references without SMTP credentials; the demo worker below uses simulated mode.
 
 ## Start the application
 
-Use separate PowerShell terminals. If the backend or Vite is already running, reuse it rather than starting a duplicate.
+Use separate PowerShell terminals. Check whether each service is already running and reuse it; do not start a duplicate backend or worker.
 
-**Terminal 1 — infrastructure, from the project root:**
+**Infrastructure, from the repository root, if not already running:**
 
 ```powershell
 docker compose up -d
 docker compose ps
 ```
 
-Wait for PostgreSQL, Redis, and Elasticsearch to show healthy.
-
-**Terminal 2 — backend, only if not already running:**
+**Backend, only if not already running:**
 
 ```powershell
 Set-Location backend
 npm run dev
 ```
 
-**Terminal 3 — one simulated worker:**
+**One simulated worker, only if no worker is already running:**
 
 ```powershell
 Set-Location backend
@@ -55,46 +59,51 @@ $env:EMAIL_WORKER_CONCURRENCY = '1'
 npm run worker
 ```
 
-Do not start a second worker. The environment overrides are set only in this PowerShell process. The worker uses simulated delivery, which returns synthetic message IDs and no Ethereal preview.
+These process-local overrides do not modify `.env`. Simulated delivery returns a synthetic message ID and no Ethereal preview.
 
-**Terminal 4 — frontend, only if not already running:**
+**Frontend, only if not already running:**
 
 ```powershell
 Set-Location frontend
 npm run dev -- --host 127.0.0.1
 ```
 
-Open `http://localhost:5173` (the hostname matches the backend's configured CORS origin). Enter the explicitly labeled local test workspace. The backend health endpoint is `http://localhost:4000/api/health`.
+Open `http://localhost:5173`. The configured backend health URL is `http://localhost:4000/api/health`. Keep the hostname consistent with the CORS origin.
 
-## Three-minute walkthrough
+## Five-minute walkthrough
 
-1. Show the dashboard's PostgreSQL delivery totals separately from BullMQ queue counts and Elasticsearch health.
-2. Open **Scheduled emails** and show subject search, sender/status filters, date range, sorting, and pagination.
-3. Compose a single synthetic message to an `@example.com` address. Review the confirmation and schedule it.
-4. Show the job moving through the simulated lifecycle and appearing in the search/sent view. No SMTP connection or provider preview is expected in simulated mode.
-5. Open **Settings** and **Slack integration**. Google/Slack credentials are intentionally not configured in the checked-in templates; local test access is not a Google-authenticated user and cannot authorize Slack.
-6. Exit the local test workspace from the profile menu.
+1. **0:00–0:40 — Safety and readiness.** Open login, point out that Google is disabled unless configured, then enter the explicitly labeled local test workspace. Explain that this is not a Google session.
+2. **0:40–1:20 — Monitoring.** Show Overview `/` and Settings > Queue monitoring. Explain that Redis/BullMQ queue counts and PostgreSQL email lifecycle totals are different. The read-only local endpoint is `/api/dev/queue/monitor`.
+3. **1:20–2:10 — Email lists.** Open Scheduled and Sent. Demonstrate subject/fictional-recipient search, filters, refresh, sort, and pagination. Counts are backend data, not copied from the Figma references.
+4. **2:10–3:35 — Compose.** Compose a message to one fictional `@example.com` address. Set a start time at least ten seconds in the future, keep sender limits, and use Send Later if useful. Show attachment previews only if desired; files remain local to the browser. Confirm the simulated schedule.
+5. **3:35–4:25 — Lifecycle and details.** Observe the job in Scheduled, then Sent after simulated processing. Open its details and show that the body is plain text and no SMTP preview is expected.
+6. **4:25–5:00 — Integrations and exit.** Show Settings and Slack integration readiness. Explain that live Slack publishing is production-gated and local test access cannot authorize Slack. Log out from the profile menu.
+
+Use only fictional recipients. Do not run a mass SMTP test. The 1,000-job Phase 5 verifier is simulated-only; the ordinary API cap remains five recipients per scheduling request.
 
 ## Stop without deleting persisted data
 
-- Press `Ctrl+C` in the frontend, backend, and worker terminals.
-- From the project root, run `docker compose stop` to stop services without deleting containers or named volumes.
-- `docker compose start` starts them again. Do not use `docker compose down -v` or Docker system prune for this project data.
+- Press `Ctrl+C` only in the frontend/backend/worker terminals started for the demo.
+- From the repository root, use `docker compose stop` to stop containers without deleting data.
+- `docker compose start` starts the existing containers. Do not use `docker compose down -v` or Docker system prune for this project data.
 
-## Assignment checklist
+## Assignment status
 
-- [x] Express/TypeScript backend, health endpoint, strict type checking, and graceful shutdown.
-- [x] Persistent PostgreSQL, Redis/BullMQ, and Elasticsearch local infrastructure.
-- [x] Prisma data model, migrations, owner scoping, idempotent scheduling, and transactional outbox.
-- [x] Small-batch Ethereal fake-SMTP test path with fictional-recipient checks.
+- [x] Express/TypeScript API, health endpoint, strict type checking, and graceful shutdown.
+- [x] PostgreSQL, Redis/BullMQ, and Elasticsearch local infrastructure with persistent named volumes.
+- [x] Owner-scoped Prisma data, idempotent scheduling, and transactional outbox.
+- [x] Small-batch Ethereal fake-SMTP test path; exact fictional-recipient checks.
 - [x] Simulated concurrency/rate limiting, deferred jobs, restart recovery, and duplicate prevention.
-- [x] Elasticsearch metadata search, retryable synchronization, reindexing, queue monitoring, and dashboard summary.
-- [x] Google OAuth and Slack OAuth routes implemented; live provider credentials/flows are not configured in this workspace.
+- [x] Search projection, retryable synchronization, reindexing, queue monitoring, and dashboard summary.
+- [x] Google OIDC and Slack OAuth code paths with tested mocks and documented manual provider setup.
+- [ ] Human verification of live Google OAuth consent/callback.
+- [ ] Human verification of Slack OAuth and any intentionally authorized live test notification.
+- [ ] Standalone Bull Board UI (the existing Overview, Settings, and read-only queue API are provided instead).
 - [x] React/TypeScript dashboard, scheduled/sent/failed views, compose workflow, sender/settings pages, and Slack integration UI.
-- [x] Repeatable backend and frontend verification scripts/tests.
+- [x] Repeatable backend/frontend verification commands and Phase 18–19 application screenshots.
 
-The deliverable is a local-development assignment sandbox, not a production deployment. It does not send to real recipients, and its local API, OAuth configuration, Elasticsearch security, and secret-management posture are not production-ready.
+This is a local-development assignment sandbox, not a production deployment. Real-recipient sending, rich-text editing, uploaded attachments, archive/delete, production hardening, and a standalone Bull Board are not implemented.
 
-## Latest application screenshots
+## Application screenshots
 
-The Phase 18–19 browser captures are in [phase18-19-screenshots](./phase18-19-screenshots/). They show login, both compose states, Send Later, details, Sent, and Scheduled at 1440 × 900. Scheduled shows temporary fictional fixtures that were removed after capture; the current live counts are backend-driven.
+The Phase 18–19 browser captures are in [phase18-19-screenshots](./phase18-19-screenshots/). They show login, both compose states, Send Later, details, Sent, and Scheduled at 1440 × 900. The Scheduled capture used temporary fictional fixtures that were removed after capture; live counts remain backend-driven.
