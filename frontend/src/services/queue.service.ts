@@ -11,6 +11,7 @@ export interface QueueMonitoring {
 
 export async function getQueueMonitoring(
   config?: RequestConfig,
+  authenticated = false,
 ): Promise<QueueMonitoring> {
   if (isMockModeEnabled) {
     const summary = getMockDashboardSummary();
@@ -18,6 +19,13 @@ export async function getQueueMonitoring(
       queue: summary.queue,
       deliveryStatusCounts: summary.deliveryStatusCounts,
     };
+  }
+  if (authenticated) {
+    const response = await apiClient.get<QueueMonitoring>(
+      "/account/queue/monitor",
+      config,
+    );
+    return response.data;
   }
   requireLocalTestApiMode();
   const response = await apiClient.get<QueueMonitoring>(

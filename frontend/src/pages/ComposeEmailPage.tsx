@@ -25,6 +25,7 @@ import { RecipientChipInput } from "../components/ui/RecipientChipInput";
 import { Select } from "../components/ui/Select";
 import { SendLaterPopover } from "../components/ui/SendLaterPopover";
 import { useToast } from "../context/useToast";
+import { useAuth } from "../context/useAuth";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { getSenders } from "../services/senders.service";
 import { scheduleEmails } from "../services/scheduling.service";
@@ -137,9 +138,10 @@ interface LocalAttachment {
 }
 
 export function ComposeEmailPage() {
+  const { user } = useAuth();
   const loadSenders = useCallback(
-    (signal: AbortSignal) => getSenders({ signal }),
-    [],
+    (signal: AbortSignal) => getSenders({ signal }, Boolean(user)),
+    [user],
   );
   const { data: senders, loading, error, reload } = useAsyncData(loadSenders);
   const [confirmation, setConfirmation] = useState<ComposeFormValues | null>(
@@ -252,7 +254,7 @@ export function ComposeEmailPage() {
     };
 
     try {
-      const result = await scheduleEmails(input);
+      const result = await scheduleEmails(input, Boolean(user));
       setConfirmation(null);
       setIdempotencyKey(null);
       window.dispatchEvent(new Event(EMAIL_DATA_CHANGED_EVENT));
@@ -393,7 +395,8 @@ export function ComposeEmailPage() {
   }
 
   const scheduleAllowed =
-    (isMockModeEnabled || isLocalTestModeEnabled) && Boolean(senders?.length);
+    (Boolean(user) || isMockModeEnabled || isLocalTestModeEnabled) &&
+    Boolean(senders?.length);
 
   return (
     <div className="compose-page mx-auto w-full max-w-[1090px] px-4 sm:px-6">
@@ -484,26 +487,37 @@ export function ComposeEmailPage() {
               control={control}
               name="senderId"
               render={({ field }) => (
-                <Select
-                  className="compose-inline-select"
-                  id="senderId"
-                  label="From"
-                  labelHidden
-                  onChange={(event) => {
-                    field.onChange(event);
-                    const sender = senders?.find(
-                      (candidate) => candidate.id === event.target.value,
-                    );
-                    if (sender) {
-                      setValue("hourlyLimit", Math.min(1, sender.hourlyLimit));
-                    }
-                  }}
-                  options={(senders ?? []).map((sender) => ({
-                    value: sender.id,
-                    label: sender.displayName,
-                  }))}
-                  value={field.value}
-                />
+                <>
+                  <Select
+                    className="compose-inline-select"
+                    id="senderId"
+                    label="From"
+                    labelHidden
+                    onChange={(event) => {
+                      field.onChange(event);
+                      const sender = senders?.find(
+                        (candidate) => candidate.id === event.target.value,
+                      );
+                      if (sender) {
+                        setValue("hourlyLimit", Math.min(1, sender.hourlyLimit));
+                      }
+                    }}
+                    options={(senders ?? []).map((sender) => ({
+                      value: sender.id,
+                      label: sender.displayName,
+                    }))}
+                    value={field.value}
+                  />
+                  {user && senders?.length === 0 && (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Add a test-only sender in{" "}
+                      <Link className="font-semibold underline" to="/senders">
+                        Sender Accounts
+                      </Link>{" "}
+                      before scheduling.
+                    </p>
+                  )}
+                </>
               )}
             />
           </div>

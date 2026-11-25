@@ -6,6 +6,7 @@ import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { apiBaseUrl } from "../services/api-client";
 import { getQueueMonitoring } from "../services/queue.service";
 import { useAsyncData } from "../hooks/useAsyncData";
+import { useAuth } from "../context/useAuth";
 import {
   isGoogleOAuthEnabled,
   isLocalTestModeEnabled,
@@ -36,9 +37,10 @@ function SettingRow({
 }
 
 export function SettingsPage() {
+  const { user } = useAuth();
   const loadQueue = useCallback(
-    (signal: AbortSignal) => getQueueMonitoring({ signal }),
-    [],
+    (signal: AbortSignal) => getQueueMonitoring({ signal }, Boolean(user)),
+    [user],
   );
   const { data: monitoring, loading, error, reload } = useAsyncData(loadQueue);
 

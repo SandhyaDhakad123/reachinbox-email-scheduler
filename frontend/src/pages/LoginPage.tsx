@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ArrowRight } from "lucide-react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { useAuth } from "../context/useAuth";
 import { isGoogleOAuthEnabled } from "../utils/mode";
@@ -146,6 +146,14 @@ export function LoginPage() {
               ? "Local-only access · fictional @example.com recipients"
               : "Test workspace · fictional @example.com recipients"}
           </p>
+          <div className="mt-1 flex justify-center gap-3">
+            <Link className="hover:text-emerald-700 hover:underline" to="/privacy">
+              Privacy
+            </Link>
+            <Link className="hover:text-emerald-700 hover:underline" to="/terms">
+              Terms
+            </Link>
+          </div>
         </div>
       </section>
     </main>

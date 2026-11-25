@@ -17,9 +17,10 @@ ReachInbox is a local-development email scheduling sandbox. PostgreSQL is the so
 | --- | --- |
 | Dashboard, search, filters, pagination, compose, details, and local attachment previews | Implemented |
 | Local test workspace and protected frontend routes | Implemented; local browser access is not a Google-authenticated session |
+| Google-authenticated account-owned campaigns, senders, email jobs, search, and dashboard data | Implemented for simulated/test-only delivery; records are scoped to the signed-in user |
 | Simulated delivery | Implemented; produces synthetic results and never connects to SMTP |
 | Ethereal fake-SMTP test path | Implemented for fictional recipients only; it is not real-inbox delivery |
-| Google and Slack OAuth integrations | Backend code implemented; configure credentials in ignored environment files and verify provider flows manually |
+| Google and Slack OAuth integrations | Backend code implemented; provider credentials and callback URLs must be configured for each deployment |
 | Slack notifications | Durable outbox and production-only publisher implemented; live posting is opt-in and was not exercised |
 | OAuth/provider behavior in integration verifiers | Mocked; no external provider requests are made by the verification suite |
 | Rich-text formatting, uploaded attachments, archive/delete, production deployment, and real-recipient delivery | Unsupported |
@@ -114,6 +115,8 @@ Keep actual values in ignored environment files. Never put backend secrets in `f
 | `backend/.env`: `DATABASE_URL` | PostgreSQL connection string; keep it consistent with root Compose credentials/port. |
 | `backend/.env`: `REDIS_URL` or `REDIS_HOST`, `REDIS_PORT` | Redis connection. `REDIS_URL`, when present, takes precedence over host/port. |
 | `backend/.env`: `ELASTICSEARCH_URL` | Elasticsearch HTTP(S) endpoint; local default is `http://127.0.0.1:9200`. |
+| `backend/.env`: `ELASTICSEARCH_API_KEY` or `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD` | Production authentication; use one method only. Production requires HTTPS and one authentication method. |
+| `backend/.env`: `ELASTICSEARCH_CA_CERT_PATH` | Optional path to a private CA certificate for HTTPS Elasticsearch. Certificate verification remains enabled. |
 | `backend/.env`: `LOCAL_TEST_API_ENABLED` | Must be `true` together with `NODE_ENV=development` to expose loopback-only test routes; template defaults to `false`. |
 | `backend/.env`: `LOCAL_TEST_BATCH_LIMIT` | Maximum local test recipients; hard-capped at five. |
 | `backend/.env`: `MIN_TEST_SEND_DELAY_SECONDS` | Minimum simulated/Ethereal pacing; at least 10 seconds. |
@@ -135,6 +138,51 @@ Keep actual values in ignored environment files. Never put backend secrets in `f
 | `frontend/.env`: `VITE_GOOGLE_OAUTH_ENABLED`, `VITE_SLACK_OAUTH_ENABLED` | Public UI feature switches, both default to `false`; they do not configure backend credentials or security. |
 
 For OAuth setup and the exact scopes, see [Google OAuth setup](./docs/GOOGLE_OAUTH_SETUP.md) and [Slack OAuth setup](./docs/SLACK_OAUTH_SETUP.md). Live provider flows and Slack posting require a human to configure and authorize a test account; no credentials are checked in.
+
+### Authenticated scheduling and deployment
+
+Google-authenticated users can create owner-scoped campaigns and email jobs through `/api/account/campaigns`. The application can provision a test-only simulated sender for that account; recipients are still restricted to fictional `@example.com` addresses, and no SMTP delivery is enabled by the deployment blueprint. Existing local-test routes remain separate and disabled in production. The OAuth flow requests only `openid email profile`.
+
+The original company assignment brief was not present in the repository, so no additional undocumented requirements are asserted here. The project still requires operator review before production use.
+
+#### Vercel frontend
+
+Create a Vercel project with the repository's `frontend` directory as its Root Directory. [frontend/vercel.json](./frontend/vercel.json) configures the Vite build and SPA fallback. Set these Vercel environment variables for the Production environment:
+
+| Variable | Value |
+| --- | --- |
+| `VITE_API_BASE_URL` | `https://<RENDER_API_HOST>/api` |
+| `VITE_GOOGLE_OAUTH_ENABLED` | `true` |
+| `VITE_SLACK_OAUTH_ENABLED` | `true` only if Slack OAuth is configured |
+| `VITE_LOCAL_TEST_MODE` | `false` |
+| `VITE_MOCK_MODE` | `false` |
+
+Build command: `npm run build`; output directory: `dist`. Redeploy after setting environment variables.
+
+#### Render API and worker
+
+The root [render.yaml](./render.yaml) defines separate API and BullMQ worker services, PostgreSQL, and a private Redis-compatible Key Value service. Review the generated blueprint and select plans suitable for the expected load before applying it. The blueprint does not create Elasticsearch; configure a separate HTTPS Elasticsearch service and its credentials.
+
+Set these Render values using the actual domains assigned to your Vercel and Render projects. Keep secrets in Render's environment settings:
+
+| Variable | Required value |
+| --- | --- |
+| `FRONTEND_URL` | Exact Vercel origin, e.g. `https://<VERCEL_HOST>` (no path) |
+| `GOOGLE_CALLBACK_URL` | `https://<RENDER_API_HOST>/api/auth/google/callback` |
+| `SLACK_REDIRECT_URI` | `https://<RENDER_API_HOST>/api/slack/callback` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Web OAuth credentials |
+| `SESSION_SECRET` | New random secret of at least 32 characters |
+| `ELASTICSEARCH_URL` | `https://<ELASTICSEARCH_HOST>` |
+| `ELASTICSEARCH_API_KEY` **or** `ELASTICSEARCH_USERNAME` and `ELASTICSEARCH_PASSWORD` | Credentials for that Elasticsearch deployment; configure only one method |
+| `ELASTICSEARCH_CA_CERT_PATH` | Optional filesystem path when Elasticsearch uses a private CA; the cert must be provisioned securely on both Render services |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TOKEN_ENCRYPTION_KEY` | Required only when enabling Slack OAuth; preserve the encryption key for existing encrypted tokens |
+| `SLACK_NOTIFICATIONS_ENABLED` | Keep `false` unless live Slack notifications are specifically approved and configured |
+
+Important: the session cookie is `SameSite=Lax`. The default `*.vercel.app` and `*.onrender.com` hosts are cross-site, so use HTTPS custom domains under the same registrable domain (for example `app.example.com` on Vercel and `api.example.com` on Render). Do not change the cookie to `SameSite=None` without adding appropriate CSRF protection.
+
+Add the two callback URLs to the corresponding Google and Slack app configurations. Set `DATABASE_URL` and `REDIS_URL` through the Render blueprint's linked services. Production must use `NODE_ENV=production`, `EMAIL_DELIVERY_MODE=simulated`, and `LOCAL_TEST_API_ENABLED=false`; do not replace these with real-email delivery settings.
+
+The Render start commands run `npm run db:deploy` before starting the API and worker, then start `npm start` and `npm run worker` respectively. The backend build is `npm ci && npm run prisma:generate && npm run build`. The frontend build is `npm ci && npm run build`. This configuration is prepared but has not been deployed or validated against live Vercel, Render, or Elasticsearch accounts. A production rollout also needs an operator to configure services and secrets, apply provider callback settings, and verify database migrations, OAuth, CORS, queue processing, and TLS without enabling real external notifications.
 
 ### Submission documentation
 

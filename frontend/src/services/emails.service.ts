@@ -57,6 +57,7 @@ function matchesSearchFilters(
 export async function searchEmailRecords(
   filters: SearchFilters,
   config?: RequestConfig,
+  authenticated = false,
 ): Promise<PaginatedEmailRecords> {
   const page = filters.page ?? 1;
   const pageSize = filters.pageSize ?? 20;
@@ -89,8 +90,8 @@ export async function searchEmailRecords(
   }
 
   const [results, senders] = await Promise.all([
-    searchEmails(filters, config),
-    getSenders(config),
+    searchEmails(filters, config, authenticated),
+    getSenders(config, authenticated),
   ]);
   const senderById = new Map(senders.map((sender) => [sender.id, sender]));
   return {
@@ -106,6 +107,7 @@ export async function searchEmailRecords(
 
 export async function getRecentEmailRecords(
   config?: RequestConfig,
+  authenticated = false,
 ): Promise<EmailRecord[]> {
   const result = await searchEmailRecords(
     {
@@ -115,6 +117,7 @@ export async function getRecentEmailRecords(
       sortOrder: "desc",
     },
     config,
+    authenticated,
   );
   return result.items;
 }
@@ -134,12 +137,17 @@ interface LocalEmailJobResponse {
     attemptCount: number;
     lastError: string | null;
     etherealPreviewUrl: string | null;
+    sender: {
+      displayName: string;
+      emailAddress: string;
+    };
   };
 }
 
 export async function getEmailRecordById(
   emailJobId: string,
   config?: RequestConfig,
+  authenticated = false,
 ): Promise<EmailRecord> {
   if (isMockModeEnabled) {
     const record = getMockEmailRecords().find((email) => email.id === emailJobId);
@@ -147,6 +155,19 @@ export async function getEmailRecordById(
       throw new ApiError("Email job was not found.", 404);
     }
     return record;
+  }
+
+  if (authenticated) {
+    const response = await apiClient.get<LocalEmailJobResponse>(
+      `/account/email-jobs/${encodeURIComponent(emailJobId)}`,
+      config,
+    );
+    const { job } = response.data;
+    return {
+      ...job,
+      senderName: job.sender.displayName,
+      senderEmail: job.sender.emailAddress,
+    };
   }
 
   requireLocalTestApiMode();

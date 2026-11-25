@@ -8,9 +8,22 @@ interface LocalSenderResponse {
   senders: Array<Omit<Sender, "isConnected">>;
 }
 
-export async function getSenders(config?: RequestConfig): Promise<Sender[]> {
+export async function getSenders(
+  config?: RequestConfig,
+  authenticated = false,
+): Promise<Sender[]> {
   if (isMockModeEnabled) {
     return mockSenders.map((sender) => ({ ...sender }));
+  }
+  if (authenticated) {
+    const response = await apiClient.get<LocalSenderResponse>(
+      "/account/senders",
+      config,
+    );
+    return response.data.senders.map((sender) => ({
+      ...sender,
+      isConnected: true,
+    }));
   }
   requireLocalTestApiMode();
   const response = await apiClient.get<LocalSenderResponse>(
@@ -21,4 +34,15 @@ export async function getSenders(config?: RequestConfig): Promise<Sender[]> {
     ...sender,
     isConnected: true,
   }));
+}
+
+export async function createSimulatedSender(
+  config?: RequestConfig,
+): Promise<Sender> {
+  const response = await apiClient.post<{ sender: Omit<Sender, "isConnected"> }>(
+    "/account/senders/simulated",
+    undefined,
+    config,
+  );
+  return { ...response.data.sender, isConnected: true };
 }

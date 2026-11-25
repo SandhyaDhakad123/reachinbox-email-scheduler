@@ -18,6 +18,7 @@ import { Select, type SelectOption } from "../components/ui/Select";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { searchEmailRecords } from "../services/emails.service";
 import { getSenders } from "../services/senders.service";
+import { useAuth } from "../context/useAuth";
 import { EMAIL_DATA_CHANGED_EVENT } from "../utils/events";
 import type {
   EmailRecord,
@@ -139,6 +140,7 @@ function EmailRow({
 }
 
 export function EmailListPage({ view }: { view: EmailView }) {
+  const { user } = useAuth();
   const copy = viewCopy[view];
   const location = useLocation();
   const [query, setQuery] = useState("");
@@ -182,8 +184,8 @@ export function EmailListPage({ view }: { view: EmailView }) {
         sortOrder,
       };
       const [emailPage, senders] = await Promise.all([
-        searchEmailRecords(searchFilters, { signal }),
-        getSenders({ signal }),
+        searchEmailRecords(searchFilters, { signal }, Boolean(user)),
+        getSenders({ signal }, Boolean(user)),
       ]);
       return { emailPage, senders };
     },
@@ -197,6 +199,7 @@ export function EmailListPage({ view }: { view: EmailView }) {
       statusFilter,
       toDate,
       view,
+      user,
     ],
   );
   const { data, loading, error, reload } = useAsyncData(loader);

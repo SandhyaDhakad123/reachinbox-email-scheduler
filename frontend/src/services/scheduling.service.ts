@@ -8,7 +8,15 @@ import { apiClient, ApiError } from "./api-client";
 
 export async function scheduleEmails(
   input: ScheduleEmailInput,
+  authenticated = false,
 ): Promise<ScheduleResult> {
+  if (authenticated) {
+    const response = await apiClient.post<ScheduleResult>(
+      "/account/campaigns",
+      input,
+    );
+    return response.data;
+  }
   if (!isMockModeEnabled && !isLocalTestModeEnabled) {
     throw new ApiError(
       "Test scheduling is available only in explicitly enabled local development mode.",

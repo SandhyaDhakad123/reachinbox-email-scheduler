@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   CheckCircle2,
   Clock3,
@@ -8,18 +8,39 @@ import {
   UsersRound,
 } from "lucide-react";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Button } from "../components/ui/Button";
 import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { useAsyncData } from "../hooks/useAsyncData";
-import { getSenders } from "../services/senders.service";
+import { createSimulatedSender, getSenders } from "../services/senders.service";
 import { isMockModeEnabled } from "../utils/mode";
+import { useAuth } from "../context/useAuth";
+import { useToast } from "../context/useToast";
 
 export function SenderAccountsPage() {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const [creating, setCreating] = useState(false);
   const loadSenders = useCallback(
-    (signal: AbortSignal) => getSenders({ signal }),
-    [],
+    (signal: AbortSignal) => getSenders({ signal }, Boolean(user)),
+    [user],
   );
   const { data: senders, loading, error, reload } = useAsyncData(loadSenders);
+  const createSender = async () => {
+    setCreating(true);
+    try {
+      await createSimulatedSender();
+      await reload();
+      showToast("Your simulated sender is ready.");
+    } catch (cause) {
+      showToast(
+        cause instanceof Error ? cause.message : "Could not create a sender.",
+        "error",
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -32,6 +53,15 @@ export function SenderAccountsPage() {
           Review the available local test senders. Credential values are never
           displayed in this interface.
         </p>
+        {user && !isMockModeEnabled && (
+          <Button
+            className="mt-4"
+            disabled={creating}
+            onClick={() => void createSender()}
+          >
+            {creating ? "Creating sender…" : "Add simulated sender"}
+          </Button>
+        )}
       </div>
 
       <div className="rounded-2xl border border-teal-100 bg-teal-50 p-4 text-sm leading-6 text-teal-900">

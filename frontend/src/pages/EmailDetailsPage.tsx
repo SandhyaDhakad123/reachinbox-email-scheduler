@@ -13,6 +13,7 @@ import { ErrorState } from "../components/ui/ErrorState";
 import { LoadingSkeleton } from "../components/ui/LoadingSkeleton";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { getEmailRecordById } from "../services/emails.service";
+import { useAuth } from "../context/useAuth";
 import { formatDateTime } from "../utils/format";
 import type { EmailRecord } from "../types/api";
 
@@ -24,6 +25,7 @@ function listPath(email: EmailRecord, previousPath: string | undefined): string 
 }
 
 export function EmailDetailsPage() {
+  const { user } = useAuth();
   const { emailJobId } = useParams();
   const location = useLocation();
   const [starred, setStarred] = useState(false);
@@ -32,9 +34,9 @@ export function EmailDetailsPage() {
       if (!emailJobId) {
         throw new Error("An email job ID is required.");
       }
-      return getEmailRecordById(emailJobId, { signal });
+      return getEmailRecordById(emailJobId, { signal }, Boolean(user));
     },
-    [emailJobId],
+    [emailJobId, user],
   );
   const { data: email, loading, error, reload } = useAsyncData(loadEmail);
   const previousPath = (location.state as { from?: string } | null)?.from;

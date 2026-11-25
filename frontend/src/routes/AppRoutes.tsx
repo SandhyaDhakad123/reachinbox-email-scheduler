@@ -25,6 +25,11 @@ const EmailDetailsPage = lazy(() =>
     default: module.EmailDetailsPage,
   })),
 );
+const LegalPage = lazy(() =>
+  import("../pages/LegalPage").then((module) => ({
+    default: module.LegalPage,
+  })),
+);
 const NotFoundPage = lazy(() =>
   import("../pages/NotFoundPage").then((module) => ({
     default: module.NotFoundPage,
@@ -57,6 +62,8 @@ export function AppRoutes() {
     >
       <Routes>
         <Route element={<LoginPage />} path="/login" />
+        <Route element={<LegalPage kind="privacy" />} path="/privacy" />
+        <Route element={<LegalPage kind="terms" />} path="/terms" />
         <Route element={<ProtectedRoute />}>
           <Route element={<DashboardLayout />}>
             <Route element={<DashboardPage />} index />

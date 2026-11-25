@@ -15,6 +15,7 @@ import {
 import { emailQueue, stableQueueJobId } from "../queues/email.queue";
 import { deleteEmailSearchDocument } from "../services/email-search.service";
 import { publishPendingOutboxBatch } from "../services/outbox.service";
+import { scheduleOwnedTestEmails } from "../services/scheduling.service";
 import type { EmailDeliveryService } from "../services/ethereal-email.service";
 import { createEmailWorker } from "../workers/email.worker";
 import { errorMessage } from "../utils/safe-error";
@@ -23,6 +24,8 @@ const requestKey = `scheduler-verify-${Date.now()}`;
 const recipient = `reachinbox-verify-${Date.now()}@example.com`;
 let campaignId: string | undefined;
 let emailJobId: string | undefined;
+let ownedTestOwnerId: string | undefined;
+let ownedTestEmailJobId: string | undefined;
 let server: Server | undefined;
 let worker: ReturnType<typeof createEmailWorker> | undefined;
 
@@ -85,6 +88,33 @@ async function removeTestRecords(): Promise<void> {
 
   await prisma.campaign.deleteMany({ where: { id: campaign.id } });
   await Promise.all(ids.map((id) => deleteEmailSearchDocument(id)));
+}
+
+async function removeOwnedTestRecords(): Promise<void> {
+  if (!ownedTestOwnerId) {
+    return;
+  }
+
+  const jobs = await prisma.emailJob.findMany({
+    where: { ownerUserId: ownedTestOwnerId },
+    select: { id: true },
+  });
+  const jobIds = jobs.map((job) => job.id);
+  if (jobIds.length > 0) {
+    await prisma.outboxEvent.deleteMany({
+      where: { relatedEntityId: { in: jobIds } },
+    });
+    await prisma.sendAttempt.deleteMany({
+      where: { emailJobId: { in: jobIds } },
+    });
+    await prisma.emailJob.deleteMany({ where: { id: { in: jobIds } } });
+  }
+
+  await prisma.campaign.deleteMany({
+    where: { ownerUserId: ownedTestOwnerId },
+  });
+  await prisma.sender.deleteMany({ where: { ownerUserId: ownedTestOwnerId } });
+  await prisma.user.deleteMany({ where: { id: ownedTestOwnerId } });
 }
 
 async function verifyScheduler(): Promise<void> {
@@ -244,8 +274,70 @@ async function verifyScheduler(): Promise<void> {
     sentResult.jobs.some((job) => job.id === emailJobId && job.recipientEmail === recipient),
   );
 
+  const testOwner = await prisma.user.create({
+    data: {
+      googleAccountId: `scheduler-owner-${Date.now()}`,
+      email: `scheduler-owner-${Date.now()}@example.com`,
+      name: "Scheduler owner isolation verification",
+    },
+    select: { id: true },
+  });
+  ownedTestOwnerId = testOwner.id;
+  const ownedSender = await prisma.sender.create({
+    data: {
+      ownerUserId: testOwner.id,
+      displayName: "Owner-isolated simulated sender",
+      emailAddress: `scheduler-sender-${Date.now()}@example.com`,
+      smtpUsername: "simulated",
+      smtpCredentialRef: `simulated:${testOwner.id}`,
+      hourlyLimit: 5,
+      minimumDelaySeconds: 10,
+    },
+    select: { id: true },
+  });
+  const ownerScopedPayload = {
+    senderId: ownedSender.id,
+    subject: "Authenticated owner scheduling verification",
+    body: "This owner-isolation verification is simulated.",
+    recipients: [`owner-isolation-${Date.now()}@example.com`],
+    startAt: new Date(Date.now() + 60_000).toISOString(),
+    delayBetweenEmailsSeconds: 10,
+    hourlyLimit: 1,
+    idempotencyKey: `scheduler-owner-${Date.now()}`,
+  };
+  await assert.rejects(
+    scheduleOwnedTestEmails(
+      { ...ownerScopedPayload, senderId: senderResponse.id },
+      testOwner.id,
+    ),
+    (error: unknown) =>
+      typeof error === "object" &&
+      error !== null &&
+      "statusCode" in error &&
+      error.statusCode === 404,
+    "An authenticated owner must not schedule through another owner's sender.",
+  );
+  const ownerScopedResult = await scheduleOwnedTestEmails(
+    ownerScopedPayload,
+    testOwner.id,
+  );
+  ownedTestEmailJobId = ownerScopedResult.jobs[0]?.id;
+  assert.ok(ownedTestEmailJobId);
+  const [ownedCampaign, ownedJob] = await Promise.all([
+    prisma.campaign.findUnique({
+      where: { id: ownerScopedResult.campaignId },
+      select: { ownerUserId: true },
+    }),
+    prisma.emailJob.findUnique({
+      where: { id: ownedTestEmailJobId },
+      select: { ownerUserId: true },
+    }),
+  ]);
+  assert.equal(ownedCampaign?.ownerUserId, testOwner.id);
+  assert.equal(ownedJob?.ownerUserId, testOwner.id);
+
   console.info(
-    "Scheduler verification passed: idempotency, recipient restrictions, outbox publishing, and simulated delivery.",
+    "Scheduler verification passed: idempotency, recipient restrictions, owner isolation, outbox publishing, and simulated delivery.",
   );
 }
 
@@ -263,6 +355,7 @@ verifyScheduler()
         }
       },
       removeTestRecords,
+      removeOwnedTestRecords,
       () => emailQueue.close(),
       closeRedisConnections,
       disconnectDatabase,

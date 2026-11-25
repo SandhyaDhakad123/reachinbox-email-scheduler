@@ -25,6 +25,7 @@ import type { DashboardSummary, EmailRecord } from "../types/api";
 import { formatDateTime } from "../utils/format";
 import { isMockModeEnabled } from "../utils/mode";
 import { Button } from "../components/ui/Button";
+import { useAuth } from "../context/useAuth";
 
 interface DashboardData {
   summary: DashboardSummary;
@@ -118,13 +119,17 @@ const metrics: Array<{
 ];
 
 export function DashboardPage() {
-  const loadDashboard = useCallback(async (signal: AbortSignal) => {
-    const [summary, recentEmails] = await Promise.all([
-      getDashboardSummary({ signal }),
-      getRecentEmailRecords({ signal }),
-    ]);
-    return { summary, recentEmails };
-  }, []);
+  const { user } = useAuth();
+  const loadDashboard = useCallback(
+    async (signal: AbortSignal) => {
+      const [summary, recentEmails] = await Promise.all([
+        getDashboardSummary({ signal }, Boolean(user)),
+        getRecentEmailRecords({ signal }, Boolean(user)),
+      ]);
+      return { summary, recentEmails };
+    },
+    [user],
+  );
 
   const { data, loading, error, reload } = useAsyncData(loadDashboard);
 

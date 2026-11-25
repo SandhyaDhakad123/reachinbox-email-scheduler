@@ -276,7 +276,6 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult> {
-  const request = validateRequest(input);
   const owner = await prisma.user.findUnique({
     where: { googleAccountId: LOCAL_TEST_GOOGLE_ACCOUNT_ID },
     select: { id: true },
@@ -286,19 +285,39 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
     throw new HttpError(503, "Development test identity is not seeded.");
   }
 
+  return scheduleOwnedTestEmails(input, owner.id);
+}
+
+export async function scheduleOwnedTestEmails(
+  input: unknown,
+  ownerUserId: string,
+): Promise<ScheduleResult> {
+  const request = validateRequest(input);
   const sender = await prisma.sender.findFirst({
     where: {
       id: request.senderId,
-      ownerUserId: owner.id,
+      ownerUserId,
       isActive: true,
     },
   });
   if (!sender) {
-    throw new HttpError(404, "Active sender was not found for the test identity.");
+    throw new HttpError(404, "Active sender was not found for this account.");
   }
 
-  if (!sender.smtpCredentialRef.startsWith("ethereal:")) {
-    throw new HttpError(400, "Sender must reference a configured Ethereal test account.");
+  if (
+    !sender.smtpCredentialRef.startsWith("ethereal:") &&
+    !sender.smtpCredentialRef.startsWith("simulated:")
+  ) {
+    throw new HttpError(400, "Sender must reference a test-only delivery account.");
+  }
+  if (
+    sender.smtpCredentialRef.startsWith("simulated:") &&
+    process.env.EMAIL_DELIVERY_MODE !== "simulated"
+  ) {
+    throw new HttpError(
+      503,
+      "Simulated senders require EMAIL_DELIVERY_MODE=simulated.",
+    );
   }
 
   if (request.hourlyLimit > sender.hourlyLimit) {
@@ -322,7 +341,7 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
     );
   }
 
-  const existing = await findExistingCampaign(owner.id, request);
+  const existing = await findExistingCampaign(ownerUserId, request);
   if (existing) {
     return existing;
   }
@@ -334,7 +353,7 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
     const created = await prisma.$transaction(async (transaction) => {
       const campaign = await transaction.campaign.create({
         data: {
-          ownerUserId: owner.id,
+          ownerUserId,
           senderId: sender.id,
           subject: request.subject,
           body: request.body,
@@ -360,7 +379,7 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
         const scheduledAt = new Date(effectiveStartTime + offset);
         const emailJob = await transaction.emailJob.create({
           data: {
-            ownerUserId: owner.id,
+            ownerUserId,
             campaignId: campaign.id,
             senderId: sender.id,
             recipientEmail,
@@ -370,7 +389,7 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
             scheduledAt,
             status: EmailJobStatus.SCHEDULED,
             idempotencyKey: emailJobIdempotencyKey(
-              owner.id,
+              ownerUserId,
               request.idempotencyKey,
               recipientEmail,
             ),
@@ -410,7 +429,7 @@ export async function scheduleTestEmails(input: unknown): Promise<ScheduleResult
     };
   } catch (error) {
     if (isUniqueConstraintError(error)) {
-      const concurrentDuplicate = await findExistingCampaign(owner.id, request);
+      const concurrentDuplicate = await findExistingCampaign(ownerUserId, request);
       if (concurrentDuplicate) {
         return concurrentDuplicate;
       }

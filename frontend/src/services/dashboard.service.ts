@@ -6,9 +6,17 @@ import { requireLocalTestApiMode } from "./local-test-api";
 
 export async function getDashboardSummary(
   config?: RequestConfig,
+  authenticated = false,
 ): Promise<DashboardSummary> {
   if (isMockModeEnabled) {
     return getMockDashboardSummary();
+  }
+  if (authenticated) {
+    const response = await apiClient.get<DashboardSummary>(
+      "/account/dashboard/summary",
+      config,
+    );
+    return response.data;
   }
   requireLocalTestApiMode();
   const response = await apiClient.get<DashboardSummary>(
