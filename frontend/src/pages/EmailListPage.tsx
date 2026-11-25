@@ -39,23 +39,17 @@ const statusLabels: Record<EmailStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
-const viewCopy: Record<
-  EmailView,
-  { title: string; description: string; emptyTitle: string }
-> = {
+const viewCopy: Record<EmailView, { title: string; emptyTitle: string }> = {
   scheduled: {
     title: "Scheduled",
-    description: "Upcoming test emails and their planned send times.",
     emptyTitle: "No scheduled emails",
   },
   sent: {
     title: "Sent",
-    description: "Completed test deliveries from the local scheduler.",
     emptyTitle: "No sent emails",
   },
   failed: {
     title: "Failed & needs review",
-    description: "Definite test failures and outcomes that need manual review.",
     emptyTitle: "Nothing needs attention",
   },
 };
@@ -257,29 +251,11 @@ export function EmailListPage({ view }: { view: EmailView }) {
 
   return (
     <section aria-labelledby="email-list-title" className="min-w-0">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#08a84f]">
-            Email activity
-          </p>
-          <h2
-            className="mt-1 text-[22px] font-semibold tracking-tight text-slate-900"
-            id="email-list-title"
-          >
-            {copy.title}
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">{copy.description}</p>
-        </div>
-        {view === "scheduled" && (
-          <Link className="inline-flex" to="/compose">
-            <Button className="min-h-9 rounded-lg px-3" variant="outline">
-              New email
-            </Button>
-          </Link>
-        )}
-      </div>
+      <h1 className="sr-only" id="email-list-title">
+        {copy.title}
+      </h1>
 
-      <div className="email-toolbar mb-4">
+      <div className="email-toolbar mb-2">
         <SearchField
           onChange={(value) => {
             setQuery(value);
@@ -291,22 +267,22 @@ export function EmailListPage({ view }: { view: EmailView }) {
         <Button
           aria-expanded={filtersOpen}
           aria-label="Toggle email filters"
-          className="min-h-10 shrink-0 rounded-lg px-3"
+          className="size-8 min-h-8 shrink-0 rounded-full px-0"
           icon={<Filter aria-hidden="true" className="size-4" />}
           onClick={() => setFiltersOpen((open) => !open)}
           variant="secondary"
         >
-          <span className="hidden sm:inline">Filters</span>
+          <span className="sr-only">Filters</span>
         </Button>
         <Button
           aria-label="Refresh email list"
-          className="min-h-10 shrink-0 rounded-lg px-3"
+          className="size-8 min-h-8 shrink-0 rounded-full px-0"
           disabled={loading}
           icon={<RefreshCw aria-hidden="true" className="size-4" />}
           onClick={refresh}
           variant="secondary"
         >
-          <span className="hidden sm:inline">Refresh</span>
+          <span className="sr-only">Refresh</span>
         </Button>
       </div>
 

@@ -4,16 +4,29 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
   hint?: string;
+  labelHidden?: boolean;
 }
 
-export function Input({ label, error, hint, id, className = "", ...props }: InputProps) {
+export function Input({
+  label,
+  error,
+  hint,
+  id,
+  className = "",
+  labelHidden = false,
+  ...props
+}: InputProps) {
   const inputId = id ?? props.name;
   const hintId = hint && inputId ? `${inputId}-hint` : undefined;
   const errorId = error && inputId ? `${inputId}-error` : undefined;
 
   return (
     <div className="grid gap-1.5">
-      <label className="text-sm font-semibold text-slate-700" htmlFor={inputId}>
+      <label
+        className={labelHidden ? "sr-only" : "text-sm font-semibold text-slate-700"}
+        aria-hidden={labelHidden || undefined}
+        htmlFor={labelHidden ? undefined : inputId}
+      >
         {label}
       </label>
       <input

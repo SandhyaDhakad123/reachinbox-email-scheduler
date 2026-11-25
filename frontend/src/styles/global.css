@@ -14,7 +14,7 @@
   --green-dark: #078841;
   --green-soft: #eff9f1;
   --orange: #e89116;
-  --sidebar-width: 220px;
+  --sidebar-width: 190px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -72,9 +72,9 @@ textarea:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 36px;
   align-items: center;
-  min-height: 68px;
+  min-height: 52px;
   border-bottom: 1px solid var(--border);
-  padding: 8px 18px;
+  padding: 6px 14px;
   transition: background-color 140ms ease;
 }
 
@@ -87,7 +87,7 @@ textarea:focus-visible {
   min-width: 0;
   grid-template-columns: minmax(180px, 0.8fr) minmax(155px, 0.75fr) minmax(0, 2fr);
   align-items: center;
-  gap: 20px;
+  gap: 14px;
   color: inherit;
   text-decoration: none;
 }
@@ -95,6 +95,13 @@ textarea:focus-visible {
 .email-row-recipient,
 .email-row-content {
   min-width: 0;
+}
+
+.email-row-content {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  overflow: hidden;
 }
 
 .email-row-recipient {
@@ -106,6 +113,8 @@ textarea:focus-visible {
 }
 
 .email-row-subject {
+  flex: 0 1 auto;
+  max-width: 55%;
   overflow: hidden;
   color: #354139;
   font-size: 13px;
@@ -115,6 +124,9 @@ textarea:focus-visible {
 }
 
 .email-row-preview {
+  display: block;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   color: #9aa39e;
   font-size: 12px;
@@ -131,8 +143,8 @@ textarea:focus-visible {
   gap: 6px;
   overflow: hidden;
   border-radius: 999px;
-  padding: 5px 9px;
-  font-size: 11px;
+  padding: 3px 7px;
+  font-size: 10px;
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -170,11 +182,11 @@ textarea:focus-visible {
 }
 
 .compose-editor {
-  min-height: 230px;
+  min-height: 320px;
   resize: vertical;
   border: 0;
-  background: #f7f9f7;
-  padding: 18px;
+  background: #f7f8f7;
+  padding: 14px;
   line-height: 1.65;
 }
 
@@ -188,12 +200,12 @@ textarea:focus-visible {
   z-index: 40;
   top: calc(100% + 10px);
   right: 0;
-  width: min(360px, calc(100vw - 32px));
+  width: min(252px, calc(100vw - 24px));
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 8px;
   background: #fff;
-  padding: 18px;
-  box-shadow: 0 16px 42px rgb(22 37 28 / 14%);
+  padding: 12px;
+  box-shadow: 0 4px 14px rgb(22 37 28 / 14%);
 }
 
 .recipient-chip {
@@ -201,18 +213,175 @@ textarea:focus-visible {
   max-width: 100%;
   align-items: center;
   gap: 5px;
-  border: 1px solid #dfe9e1;
+  border: 1px solid #08a84f;
   border-radius: 999px;
-  background: #f5faf5;
-  padding: 5px 8px 5px 11px;
-  color: #46534a;
-  font-size: 12px;
+  background: #f1faf4;
+  padding: 3px 7px 3px 9px;
+  color: #2f3c33;
+  font-size: 11px;
 }
 
 .recipient-chip-invalid {
   border-color: #efb4b4;
   background: #fff7f7;
   color: #a13d3d;
+}
+
+.email-toolbar {
+  max-width: 790px;
+}
+
+.email-toolbar input[type="search"] {
+  min-height: 32px;
+  border-color: transparent;
+  border-radius: 999px;
+  background: #f3f6f4;
+  font-size: 12px;
+}
+
+.email-toolbar > button {
+  border-color: transparent;
+  background: transparent;
+  color: #8a9690;
+}
+
+.email-toolbar > button:hover {
+  background: #f3f6f4;
+  color: #334139;
+}
+
+.compose-page {
+  padding-top: 4px;
+  padding-bottom: 24px;
+}
+
+.compose-header {
+  min-height: 44px;
+}
+
+.compose-schedule-summary {
+  margin: 4px 0 2px 50px;
+}
+
+.compose-fields {
+  width: 100%;
+}
+
+.compose-field-row {
+  display: grid;
+  min-height: 42px;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 12px;
+  border-bottom: 1px solid #e8ede9;
+  padding: 4px 0;
+}
+
+.compose-to-row {
+  align-items: start;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.compose-field-label {
+  color: #202a23;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.compose-from-row > div {
+  min-width: 0;
+}
+
+.compose-from-row .compose-inline-select {
+  width: fit-content;
+  min-width: 165px;
+  min-height: 32px;
+  border-color: transparent;
+  border-radius: 6px;
+  background-color: #f3f5f4;
+  padding-left: 9px;
+  padding-right: 28px;
+  font-size: 11px;
+  box-shadow: none;
+}
+
+.compose-subject-input {
+  min-height: 36px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding-left: 0 !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+
+.compose-limits-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 48px;
+  padding: 5px 0;
+}
+
+.compose-limit-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.compose-limit-field > label {
+  color: #202a23;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.compose-limit-field > div {
+  width: 60px;
+}
+
+.compose-limit-input {
+  min-height: 30px !important;
+  border-radius: 6px !important;
+  padding: 0 6px !important;
+  font-size: 11px !important;
+  box-shadow: none !important;
+}
+
+.compose-limit-unit,
+.compose-limit-note {
+  color: #77827b;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.compose-limit-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #b42318;
+  font-size: 10px;
+}
+
+.compose-editor-wrap {
+  border-radius: 8px;
+  background: #f7f8f7;
+  padding: 12px;
+}
+
+.compose-editor-wrap .compose-editor {
+  min-height: 320px;
+  border-radius: 6px;
+}
+
+.details-page {
+  padding-top: 8px;
+  padding-bottom: 28px;
+}
+
+.details-header h1 {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1023px) {
@@ -223,13 +392,13 @@ textarea:focus-visible {
 
 @media (max-width: 700px) {
   .email-row {
-    min-height: 76px;
-    padding: 10px 12px;
+    min-height: 58px;
+    padding: 8px 10px;
   }
 
   .email-row-main {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 5px 10px;
+    gap: 3px 8px;
   }
 
   .email-row-recipient {
@@ -243,5 +412,45 @@ textarea:focus-visible {
 
   .email-row-content {
     grid-column: 1 / -1;
+  }
+
+  .compose-page,
+  .details-page {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .compose-field-row {
+    grid-template-columns: 38px minmax(0, 1fr);
+    gap: 0 8px;
+  }
+
+  .compose-to-row {
+    align-items: start;
+  }
+
+  .compose-limit-field {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .compose-limit-field > label {
+    flex-basis: 100%;
+  }
+
+  .compose-editor {
+    min-height: 240px;
+  }
+
+  .compose-editor-wrap .compose-editor {
+    min-height: 240px;
+  }
+
+  .details-header {
+    align-items: flex-start;
+  }
+
+  .details-header > div:first-child {
+    align-items: flex-start;
   }
 }

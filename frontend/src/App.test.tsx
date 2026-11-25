@@ -87,7 +87,7 @@ describe("application routes", () => {
     ).toBeInTheDocument();
   });
 
-  it("opens backend-backed local test access without creating an authenticated user", async () => {
+  it("opens local test access on Scheduled without creating an authenticated user", async () => {
     const user = userEvent.setup();
     renderApp("/login");
 
@@ -97,10 +97,11 @@ describe("application routes", () => {
       }),
     );
 
-    expect(
-      await screen.findByRole("heading", { name: "Good morning" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Fictional test data only")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Scheduled" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Scheduled" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 
   it("supports scheduled-email pagination and recipient search", async () => {
@@ -145,7 +146,7 @@ describe("application routes", () => {
     await user.type(screen.getByLabelText("Recipients"), "person@example.org");
     await user.type(screen.getByLabelText("Email body"), "Preview only");
     await user.click(
-      screen.getByRole("button", { name: "Review test schedule" }),
+      screen.getByRole("button", { name: "Schedule" }),
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

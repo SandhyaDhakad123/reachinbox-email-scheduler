@@ -9,6 +9,7 @@ export interface SelectOption {
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string;
   options: SelectOption[];
+  labelHidden?: boolean;
 }
 
 export function Select({
@@ -16,12 +17,17 @@ export function Select({
   options,
   id,
   className = "",
+  labelHidden = false,
   ...props
 }: SelectProps) {
   const selectId = id ?? props.name;
   return (
     <div className="grid gap-1.5">
-      <label className="text-sm font-semibold text-slate-700" htmlFor={selectId}>
+      <label
+        className={labelHidden ? "sr-only" : "text-sm font-semibold text-slate-700"}
+        aria-hidden={labelHidden || undefined}
+        htmlFor={labelHidden ? undefined : selectId}
+      >
         {label}
       </label>
       <div className="relative">

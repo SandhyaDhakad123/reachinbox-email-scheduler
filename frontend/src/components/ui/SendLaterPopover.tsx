@@ -60,10 +60,10 @@ export function SendLaterPopover({
           value={value}
         />
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="schedule-shortcuts mt-2 grid gap-0.5">
         {shortcuts.map((shortcut) => (
           <button
-            className="rounded-lg border border-slate-200 px-2.5 py-2 text-left text-xs font-medium text-slate-600 hover:border-emerald-300 hover:bg-emerald-50"
+            className="rounded px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-600 hover:bg-emerald-50 hover:text-[#078841]"
             key={shortcut.label}
             onClick={() => onChange(getTomorrowSchedule(value, shortcut.hour))}
             type="button"
@@ -72,14 +72,14 @@ export function SendLaterPopover({
           </button>
         ))}
       </div>
-      <p className="mt-3 text-xs leading-5 text-slate-500">
+      <p className="mt-2 text-[10px] leading-4 text-slate-500">
         Times use your local timezone and are converted to UTC when scheduled.
       </p>
-      <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
-        <Button className="min-h-9 px-3" onClick={onCancel} variant="secondary">
+      <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2">
+        <Button className="min-h-8 px-3 text-xs" onClick={onCancel} variant="ghost">
           Cancel
         </Button>
-        <Button className="min-h-9 px-4" onClick={onDone} variant="outline">
+        <Button className="min-h-8 rounded-full px-4 text-xs" onClick={onDone} variant="outline">
           Done
         </Button>
       </div>

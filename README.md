@@ -1,5 +1,30 @@
 # ReachInbox Email Job Scheduler
 
+## Project overview
+
+ReachInbox is a local-development email scheduling sandbox. PostgreSQL is the source of truth; an Express API coordinates durable scheduling, Redis/BullMQ handles background work, and Elasticsearch provides a rebuildable search projection. The React interface supports local test workflows without enabling public access or sending to real recipients.
+
+### Technology stack
+
+- Frontend: React 19, TypeScript, Vite, Tailwind CSS, and React Router.
+- Backend: Node.js 24, Express 5, and TypeScript.
+- Data and jobs: PostgreSQL 16 with Prisma 7, Redis 7 with BullMQ 6, and Elasticsearch 8.19.
+- Local infrastructure: Docker Compose; browser and backend verification use fictional `example.com` recipients.
+
+### Feature status
+
+| Capability | Status |
+| --- | --- |
+| Dashboard, search, filters, pagination, compose, details, and local attachment previews | Implemented |
+| Local test workspace and protected frontend routes | Implemented; local browser access is not a Google-authenticated session |
+| Simulated delivery | Implemented; produces synthetic results and never connects to SMTP |
+| Ethereal fake-SMTP test path | Implemented for fictional recipients only; it is not real-inbox delivery |
+| Google and Slack OAuth integrations | Code paths implemented, but provider credentials are unconfigured and live provider flows are unverified |
+| OAuth/provider behavior in integration verifiers | Mocked; no external provider requests are made |
+| Rich-text formatting, uploaded attachments, archive/delete, production deployment, and real-recipient delivery | Unsupported |
+
+For the system diagram, data flow, and security boundaries, see [Architecture](./docs/ARCHITECTURE.md). Setup and test walkthroughs are in [Local Demo](./docs/DEMO.md) and [Verification Results](./docs/TESTING.md).
+
 ## Infrastructure Setup
 
 ### Prerequisites
@@ -482,3 +507,23 @@ Final verification for this phase:
 - The final security review found no actionable vulnerabilities in the reviewed UI/backend changes.
 
 Font-family and exact asset differences may remain because the static Figma references do not provide a downloadable font or original project assets. The implementation is responsive rather than pixel-perfect, and archive/delete controls are deliberately disabled because destructive email actions are unsupported.
+
+## Phases 18–19: Final Figma Corrections and Submission Verification
+
+The final UI pass compacts the login card, sidebar, and email lists; keeps Scheduled as the local-test landing page; and presents compose and email details as standalone screens. The Send Later picker uses compact, vertically arranged presets. Existing authentication boundaries, fictional-recipient checks, pacing limits, local-only attachment previews, and simulated-only scheduling behavior remain in place. Filter and refresh controls are icon-only with accessible names.
+
+Seven new application captures are stored separately from the private design references in [docs/phase18-19-screenshots/](./docs/phase18-19-screenshots/). Each was captured from the running app at a 1440 × 900 CSS viewport:
+
+| Screen | Application capture | Comparison note |
+| --- | --- | --- |
+| Login | [01-login.png](./docs/phase18-19-screenshots/01-login.png) | Centered bordered card and green controls; local-test and OAuth-disabled messaging makes the card taller than the reference. |
+| Compose recipients | [02-compose-recipients.png](./docs/phase18-19-screenshots/02-compose-recipients.png) | Compact horizontal sender, recipient, and subject fields with fictional recipient chips. |
+| Compose email | [03-compose-email.png](./docs/phase18-19-screenshots/03-compose-email.png) | Standalone editor with a local-only image preview; rich-text toolbar actions remain unavailable. |
+| Send Later | [04-send-later.png](./docs/phase18-19-screenshots/04-send-later.png) | Compact popover, local-time field, vertical presets, and Cancel/Done actions. |
+| Email details | [05-email-details.png](./docs/phase18-19-screenshots/05-email-details.png) | Standalone subject/header and plain-text body; sender privacy is retained and unsupported attachment/actions are not fabricated. |
+| Sent | [06-sent-emails.png](./docs/phase18-19-screenshots/06-sent-emails.png) | Compact neutral rows show the two preserved backend Sent records, not the reference's static count. |
+| Scheduled | [07-scheduled-emails.png](./docs/phase18-19-screenshots/07-scheduled-emails.png) | Compact rows and orange schedule indicators; the two fictional screenshot fixtures shown were removed after capture. |
+
+These are actual application screenshots, but they are not claimed to be pixel-perfect matches. Content and counts are backend-driven; fonts and static reference imagery differ. Browser checks covered local login/logout, protected navigation, search, filters, refresh, detail navigation, local attachment previews, Send Later presets and Escape handling, OAuth-disabled states, and 1440/768/390-pixel layouts without horizontal overflow. The screenshot-only scheduled jobs and their campaign, queue, outbox, and search records were cleaned up afterward; the two pre-existing Ethereal Sent records remain.
+
+The requested backend verifiers, frontend checks, and dependency audits passed; the exact results and limitations are recorded in [docs/TESTING.md](./docs/TESTING.md). Google/Slack credentials remain unconfigured. No real-recipient delivery, live OAuth operation, archive/delete behavior, or rich-text editing was enabled.

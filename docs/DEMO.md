@@ -94,3 +94,7 @@ Open `http://localhost:5173` (the hostname matches the backend's configured CORS
 - [x] Repeatable backend and frontend verification scripts/tests.
 
 The deliverable is a local-development assignment sandbox, not a production deployment. It does not send to real recipients, and its local API, OAuth configuration, Elasticsearch security, and secret-management posture are not production-ready.
+
+## Latest application screenshots
+
+The Phase 18–19 browser captures are in [phase18-19-screenshots](./phase18-19-screenshots/). They show login, both compose states, Send Later, details, Sent, and Scheduled at 1440 × 900. Scheduled shows temporary fictional fixtures that were removed after capture; the current live counts are backend-driven.

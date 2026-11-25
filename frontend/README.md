@@ -1,32 +1,26 @@
-# React + TypeScript + Vite
+# ReachInbox frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The frontend is a React 19, TypeScript, Vite, Tailwind CSS, and React Router application. It connects to the local backend and keeps test-only recipient lists and attachment previews in the browser.
 
-Currently, two official plugins are available:
+## Local development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+From this directory, install dependencies and create the frontend environment file only if it does not already exist:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm ci
+if (-not (Test-Path '.env')) { Copy-Item .env.example .env }
+npm run dev -- --host 127.0.0.1
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Open `http://localhost:5173`. Configure `VITE_API_BASE_URL`, `VITE_MOCK_MODE`, `VITE_LOCAL_TEST_MODE`, `VITE_GOOGLE_OAUTH_ENABLED`, and `VITE_SLACK_OAUTH_ENABLED` in the ignored `.env`; see the root [README](../README.md) for backend, Docker, and local-test setup. Google and Slack OAuth remain disabled unless configured.
+
+## Verification
+
+```powershell
+npm run typecheck
+npm run test
+npm run lint
+npm run build
+```
+
+Fresh application screenshots are in [../docs/phase18-19-screenshots/](../docs/phase18-19-screenshots/). The private Figma reference images are not required to run this app.

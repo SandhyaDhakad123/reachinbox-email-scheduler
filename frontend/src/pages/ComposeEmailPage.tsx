@@ -396,7 +396,7 @@ export function ComposeEmailPage() {
     (isMockModeEnabled || isLocalTestModeEnabled) && Boolean(senders?.length);
 
   return (
-    <div className="mx-auto max-w-[980px]">
+    <div className="compose-page mx-auto w-full max-w-[1090px] px-4 sm:px-6">
       <form
         noValidate
         onSubmit={handleSubmit(submitForConfirmation, (validationErrors) => {
@@ -405,18 +405,18 @@ export function ComposeEmailPage() {
           }
         })}
       >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="compose-header flex min-h-10 flex-wrap items-center justify-between gap-3 border-b border-slate-100">
           <div className="flex min-w-0 items-center gap-3">
             <Link
               aria-label="Back to scheduled emails"
-              className="grid size-9 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              className="grid size-8 shrink-0 place-items-center rounded-md text-slate-600 hover:bg-slate-50"
               to="/scheduled"
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
             </Link>
-            <h2 className="truncate text-[20px] font-semibold tracking-tight text-slate-900">
+            <h1 className="truncate text-[18px] font-medium tracking-tight text-slate-900">
               Compose New Email
-            </h2>
+            </h1>
           </div>
           <div className="relative flex items-center gap-2">
             <input
@@ -433,7 +433,7 @@ export function ComposeEmailPage() {
             />
             <button
               aria-label="Add local attachment preview"
-              className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
+              className="grid size-8 place-items-center rounded-md text-slate-500 hover:bg-slate-100"
               onClick={() => attachmentInputRef.current?.click()}
               title="Select a local preview file. It will not be sent or stored."
               type="button"
@@ -442,7 +442,7 @@ export function ComposeEmailPage() {
             </button>
             <Button
               aria-expanded={schedulePopoverOpen}
-              className="min-h-9 rounded-lg px-3"
+              className="min-h-8 rounded-full px-3 text-xs font-normal"
               icon={<Clock3 aria-hidden="true" className="size-4" />}
               onClick={() => setSchedulePopoverOpen((open) => !open)}
               type="button"
@@ -462,21 +462,33 @@ export function ComposeEmailPage() {
                 value={selectedSchedule}
               />
             )}
+            <Button
+              className="min-h-8 rounded-full px-4 text-xs font-normal"
+              disabled={!scheduleAllowed || submitting}
+              type="submit"
+              variant="outline"
+            >
+              Schedule
+            </Button>
           </div>
         </div>
 
-        <p className="mb-4 text-xs text-slate-500">
+        <p className="compose-schedule-summary text-[11px] text-slate-500">
           Scheduled for {formatDateTime(selectedSchedule)} · Local timezone
         </p>
 
-        <section className="rounded-xl border border-slate-200 bg-white">
-          <div className="grid gap-4 border-b border-slate-100 p-4 md:grid-cols-[minmax(190px,0.8fr)_minmax(0,2fr)]">
+        <section className="compose-fields">
+          <div className="compose-field-row compose-from-row">
+            <label className="compose-field-label" htmlFor="senderId">From</label>
             <Controller
               control={control}
               name="senderId"
               render={({ field }) => (
                 <Select
+                  className="compose-inline-select"
+                  id="senderId"
                   label="From"
+                  labelHidden
                   onChange={(event) => {
                     field.onChange(event);
                     const sender = senders?.find(
@@ -494,11 +506,28 @@ export function ComposeEmailPage() {
                 />
               )}
             />
+          </div>
+
+          <div className="compose-field-row compose-to-row">
+            <label className="compose-field-label" htmlFor="recipientsText">To</label>
             <div className="min-w-0">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-                <label className="text-sm font-semibold text-slate-700" htmlFor="recipientsText">
-                  To
-                </label>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Controller
+                    control={control}
+                    name="recipientsText"
+                    render={({ field }) => (
+                      <RecipientChipInput
+                        id="recipientsText"
+                        inputRef={field.ref}
+                        invalid={Boolean(errors.recipientsText)}
+                        onBlur={field.onBlur}
+                        onChange={field.onChange}
+                        value={field.value}
+                      />
+                    )}
+                  />
+                </div>
                 <input
                   accept=".txt,.csv,text/plain,text/csv"
                   aria-hidden="true"
@@ -512,30 +541,15 @@ export function ComposeEmailPage() {
                   type="file"
                 />
                 <button
-                  className="text-xs font-semibold text-[#078841] hover:text-[#056d34]"
+                  className="shrink-0 text-xs font-medium text-[#078841] hover:text-[#056d34]"
                   onClick={() => listInputRef.current?.click()}
                   type="button"
                 >
                   Upload List
                 </button>
               </div>
-              <Controller
-                control={control}
-                name="recipientsText"
-                render={({ field }) => (
-                  <RecipientChipInput
-                    id="recipientsText"
-                    inputRef={field.ref}
-                    invalid={Boolean(errors.recipientsText)}
-                    onBlur={field.onBlur}
-                    onChange={field.onChange}
-                    value={field.value}
-                  />
-                )}
-              />
-              <p className="mt-1.5 text-[11px] leading-4 text-slate-500">
-                Up to 5 unique @example.com recipients. Lists are read locally
-                and never uploaded.
+              <p className="mt-1 text-[10px] leading-4 text-slate-500">
+                Up to 5 unique fictional @example.com recipients; list files stay local.
               </p>
               {errors.recipientsText?.message && (
                 <p className="mt-1 text-xs font-medium text-rose-700" role="alert">
@@ -550,46 +564,66 @@ export function ComposeEmailPage() {
             </div>
           </div>
 
-          <div className="border-b border-slate-100 px-4 py-3">
+          <div className="compose-field-row">
+            <label className="compose-field-label" htmlFor="subject">Subject</label>
             <Input
+              className="compose-subject-input"
               error={errors.subject?.message}
               label="Subject"
+              labelHidden
               maxLength={200}
               placeholder="Subject"
               {...register("subject")}
             />
           </div>
 
-          <div className="grid gap-4 border-b border-slate-100 p-4 sm:grid-cols-2">
-            <Input
-              error={errors.delayBetweenEmailsSeconds?.message}
-              hint={
-                selectedSender
-                  ? `At least ${Math.max(MIN_DELAY_SECONDS, selectedSender.minimumDelaySeconds)} seconds for this sender`
-                  : "Minimum 10 seconds"
-              }
-              label="Delay between 2 emails (seconds)"
-              max={3600}
-              min={MIN_DELAY_SECONDS}
-              type="number"
-              {...register("delayBetweenEmailsSeconds", { valueAsNumber: true })}
-            />
-            <Input
-              error={errors.hourlyLimit?.message}
-              hint={
-                selectedSender
-                  ? `Sender cap: ${selectedSender.hourlyLimit} test emails per hour`
-                  : undefined
-              }
-              label="Hourly Limit"
-              max={selectedSender?.hourlyLimit ?? 10}
-              min={1}
-              type="number"
-              {...register("hourlyLimit", { valueAsNumber: true })}
-            />
+          <div className="compose-limits-row">
+            <div className="compose-limit-field">
+              <label htmlFor="delayBetweenEmailsSeconds">
+                Delay between 2 emails
+              </label>
+              <Input
+                className="compose-limit-input"
+                label="Delay between 2 emails"
+                labelHidden
+                max={3600}
+                min={MIN_DELAY_SECONDS}
+                type="number"
+                {...register("delayBetweenEmailsSeconds", { valueAsNumber: true })}
+              />
+              <span className="compose-limit-unit">seconds</span>
+              <span className="compose-limit-note">
+                Minimum {Math.max(MIN_DELAY_SECONDS, selectedSender?.minimumDelaySeconds ?? 0)}s
+              </span>
+              {errors.delayBetweenEmailsSeconds?.message && (
+                <p className="compose-limit-error" role="alert">
+                  {errors.delayBetweenEmailsSeconds.message}
+                </p>
+              )}
+            </div>
+            <div className="compose-limit-field">
+              <label htmlFor="hourlyLimit">Hourly Limit</label>
+              <Input
+                className="compose-limit-input"
+                label="Hourly Limit"
+                labelHidden
+                max={selectedSender?.hourlyLimit ?? 10}
+                min={1}
+                type="number"
+                {...register("hourlyLimit", { valueAsNumber: true })}
+              />
+              <span className="compose-limit-note">
+                Sender cap {selectedSender?.hourlyLimit ?? 10}/hr
+              </span>
+              {errors.hourlyLimit?.message && (
+                <p className="compose-limit-error" role="alert">
+                  {errors.hourlyLimit.message}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="p-4">
+          <div className="compose-editor-wrap">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-semibold text-slate-700" htmlFor="body">
                 Email body
@@ -602,20 +636,25 @@ export function ComposeEmailPage() {
               aria-label="Formatting toolbar unavailable for plain-text messages"
               className="mb-2 inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-1"
             >
-              {[Bold, Italic, Underline, AlignLeft, List, Link2].map(
-                (Icon, index) => (
+              {[
+                { Icon: Bold, label: "Bold" },
+                { Icon: Italic, label: "Italic" },
+                { Icon: Underline, label: "Underline" },
+                { Icon: AlignLeft, label: "Text alignment" },
+                { Icon: List, label: "List" },
+                { Icon: Link2, label: "Insert link" },
+              ].map(({ Icon, label }) => (
                   <button
-                    aria-label={`Formatting unavailable ${index + 1}`}
+                    aria-label={`${label} formatting unavailable`}
                     className="grid size-8 place-items-center rounded-md text-slate-400"
                     disabled
-                    key={index}
+                    key={label}
                     title="Rich formatting is not supported; the message is sent as plain text."
                     type="button"
                   >
                     <Icon aria-hidden="true" className="size-4" />
                   </button>
-                ),
-              )}
+              ))}
             </div>
             <textarea
               aria-describedby="body-hint body-error"
@@ -687,22 +726,6 @@ export function ComposeEmailPage() {
             </div>
           )}
 
-          <div className="flex flex-col-reverse justify-between gap-3 border-t border-slate-100 p-4 sm:flex-row sm:items-center">
-            <Link
-              className="text-sm font-medium text-slate-500 hover:text-slate-800"
-              to="/scheduled"
-            >
-              Cancel
-            </Link>
-            <Button
-              className="min-h-10 rounded-lg px-4"
-              disabled={!scheduleAllowed || submitting}
-              type="submit"
-              variant="outline"
-            >
-              Review test schedule
-            </Button>
-          </div>
         </section>
 
         {!scheduleAllowed && (

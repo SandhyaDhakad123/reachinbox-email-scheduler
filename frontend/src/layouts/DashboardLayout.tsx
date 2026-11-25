@@ -20,7 +20,7 @@ import { Button } from "../components/ui/Button";
 import { useToast } from "../context/useToast";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { getDashboardSummary } from "../services/dashboard.service";
-import type { DashboardSummary } from "../types/api";
+import type { AuthUser, DashboardSummary } from "../types/api";
 import { EMAIL_DATA_CHANGED_EVENT } from "../utils/events";
 
 const navigation = [
@@ -67,7 +67,7 @@ function NavigationLink({
     <NavLink
       aria-label={label}
       className={({ isActive }) =>
-        `group flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+        `group flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-[12px] font-medium transition-colors ${
           isActive
             ? "bg-[#eff9f1] text-[#078841]"
             : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
@@ -93,11 +93,21 @@ function Sidebar({
   summary,
   summaryError,
   onCompose,
+  displayUser,
+  hasLocalTestAccess,
+  profileMenuOpen,
+  onProfileMenuToggle,
+  onLogout,
 }: {
   onNavigate?: () => void;
   summary: DashboardSummary | null;
   summaryError: string | null;
   onCompose: () => void;
+  displayUser: AuthUser | null;
+  hasLocalTestAccess: boolean;
+  profileMenuOpen: boolean;
+  onProfileMenuToggle: () => void;
+  onLogout: () => void;
 }) {
   const scheduledCount = summary
     ? summary.deliveryStatusCounts.SCHEDULED +
@@ -108,24 +118,86 @@ function Sidebar({
   const sentCount = summary?.deliveryStatusCounts.SENT;
 
   return (
-    <div className="flex h-full flex-col border-r border-slate-200 bg-white px-3.5 py-5 text-slate-800">
+    <div className="flex h-full flex-col border-r border-slate-200 bg-white px-2.5 py-3 text-slate-800">
       <Link
         aria-label="ReachInbox dashboard home"
-        className="mb-5 flex items-center gap-2.5 px-2"
+        className="mb-2 flex min-h-8 items-center gap-2.5 px-2"
         onClick={onNavigate}
         to="/"
       >
-        <span className="grid size-8 place-items-center rounded-lg bg-[#eff9f1] text-[#08a84f]">
-          <Mail aria-hidden="true" className="size-4" />
+        <span className="grid size-7 place-items-center rounded-md bg-[#eff9f1] text-[#08a84f]">
+          <Mail aria-hidden="true" className="size-3.5" />
         </span>
-        <span className="text-[17px] font-bold tracking-tight text-slate-900">
+        <span className="text-[15px] font-bold tracking-tight text-slate-900">
           ReachInbox
         </span>
       </Link>
 
+      <div className="relative mb-2">
+        <button
+          aria-expanded={profileMenuOpen}
+          aria-haspopup="menu"
+          aria-label="Open profile menu"
+          className="flex min-h-10 w-full items-center gap-2 rounded-lg bg-[#f4f7f5] px-2 py-1 text-left hover:bg-[#edf3ef]"
+          onClick={onProfileMenuToggle}
+          type="button"
+        >
+          {displayUser?.avatarUrl ? (
+            <img
+              alt=""
+              className="size-7 shrink-0 rounded-full object-cover"
+              src={displayUser.avatarUrl}
+            />
+          ) : (
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#dff2e7] text-[11px] font-bold text-[#078841]">
+              {displayUser?.name.slice(0, 1).toUpperCase() ??
+                (hasLocalTestAccess ? "T" : "R")}
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11px] font-medium text-slate-800">
+              {displayUser?.name ?? "Local test workspace"}
+            </span>
+            <span className="block truncate text-[9px] text-slate-500">
+              {displayUser?.email ?? "Loopback-only access"}
+            </span>
+          </span>
+          <ChevronDown
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-slate-400"
+          />
+        </button>
+        {profileMenuOpen && (
+          <div
+            className="absolute left-0 top-full z-40 mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 shadow-lg"
+            role="menu"
+          >
+            <p className="truncate px-2 py-1 text-[11px] font-semibold text-slate-700">
+              {displayUser?.name ?? "Local test workspace"}
+            </p>
+            <p className="truncate px-2 pb-2 text-[10px] text-slate-500">
+              {displayUser?.email ??
+                (hasLocalTestAccess
+                  ? "Local-only access · not a Google session"
+                  : "Test workspace")}
+            </p>
+            <button
+              className="w-full rounded-md px-2 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50"
+              onClick={onLogout}
+              role="menuitem"
+              type="button"
+            >
+              {hasLocalTestAccess && !displayUser
+                ? "Exit local test workspace"
+                : "Sign out"}
+            </button>
+          </div>
+        )}
+      </div>
+
       <Button
-        className="mb-5 min-h-9 w-full justify-center rounded-lg px-3"
-        icon={<Plus aria-hidden="true" className="size-4" />}
+        className="mb-4 min-h-[30px] w-full justify-center rounded-full px-3 text-[12px] font-normal"
+        icon={<Plus aria-hidden="true" className="size-3.5" />}
         onClick={() => {
           onNavigate?.();
           onCompose();
@@ -135,7 +207,7 @@ function Sidebar({
         Compose
       </Button>
 
-      <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+      <p className="mb-1 px-2.5 text-[9px] font-medium uppercase tracking-wide text-slate-400">
         Core
       </p>
       <nav aria-label="Main navigation" className="grid gap-1">
@@ -149,7 +221,7 @@ function Sidebar({
         ))}
       </nav>
 
-      <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+      <p className="mb-1 mt-4 px-2.5 text-[9px] font-medium uppercase tracking-wide text-slate-400">
         Monitor
       </p>
       <nav aria-label="Monitoring" className="grid gap-1">
@@ -158,7 +230,7 @@ function Sidebar({
         ))}
       </nav>
 
-      <p className="mb-2 mt-7 px-3 text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
+      <p className="mb-1 mt-4 px-2.5 text-[9px] font-medium uppercase tracking-wide text-slate-400">
         More
       </p>
       <nav aria-label="Workspace settings" className="grid gap-1">
@@ -181,7 +253,7 @@ function Sidebar({
           <Shield aria-hidden="true" className="size-4" />
           Test workspace
         </div>
-        <p className="mt-1 text-[11px] leading-4 text-slate-500">
+        <p className="mt-1 text-[10px] leading-4 text-slate-500">
           Fictional recipients only.
         </p>
       </div>
@@ -202,6 +274,12 @@ export function DashboardLayout() {
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const isCompactListPage = ["/scheduled", "/sent", "/failed"].includes(
+    location.pathname,
+  );
+  const isStandalonePage =
+    location.pathname === "/compose" ||
+    location.pathname.startsWith("/emails/");
   const loadSummary = useCallback(
     (signal: AbortSignal) =>
       isMockMode || (isLocalTestMode && hasLocalTestAccess)
@@ -232,11 +310,27 @@ export function DashboardLayout() {
     }
   };
 
+  if (isStandalonePage) {
+    return (
+      <main className="standalone-page min-h-screen bg-white">
+        <Outlet />
+      </main>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white">
       <aside className="app-sidebar fixed inset-y-0 left-0 z-30 hidden lg:block">
         <Sidebar
+          displayUser={displayUser}
+          hasLocalTestAccess={hasLocalTestAccess}
           onCompose={() => navigate("/compose")}
+          onLogout={() => {
+            setProfileMenuOpen(false);
+            void handleLogout();
+          }}
+          onProfileMenuToggle={() => setProfileMenuOpen((open) => !open)}
+          profileMenuOpen={profileMenuOpen}
           summary={summary}
           summaryError={summaryError}
         />
@@ -260,8 +354,16 @@ export function DashboardLayout() {
               <X aria-hidden="true" className="size-5" />
             </button>
             <Sidebar
+              displayUser={displayUser}
+              hasLocalTestAccess={hasLocalTestAccess}
               onNavigate={() => setMobileNavigationOpen(false)}
               onCompose={() => navigate("/compose")}
+              onLogout={() => {
+                setProfileMenuOpen(false);
+                void handleLogout();
+              }}
+              onProfileMenuToggle={() => setProfileMenuOpen((open) => !open)}
+              profileMenuOpen={profileMenuOpen}
               summary={summary}
               summaryError={summaryError}
             />
@@ -270,8 +372,12 @@ export function DashboardLayout() {
       )}
 
       <div className="app-main min-h-screen">
-        <header className="sticky top-0 z-20 border-b border-slate-100 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex h-[62px] max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-7">
+        <header
+          className={`sticky top-0 z-20 border-b border-slate-100 bg-white/95 backdrop-blur ${isCompactListPage ? "lg:hidden" : ""}`}
+        >
+          <div
+            className={`mx-auto flex ${isCompactListPage ? "h-[48px]" : "h-[62px]"} max-w-[1600px] items-center justify-between gap-3 px-3 sm:px-5`}
+          >
             <div className="flex min-w-0 items-center gap-3">
               <button
                 aria-expanded={mobileNavigationOpen}
@@ -292,74 +398,12 @@ export function DashboardLayout() {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <div className="relative">
-                <button
-                  aria-expanded={profileMenuOpen}
-                  aria-haspopup="menu"
-                  aria-label="Open profile menu"
-                  className="flex items-center gap-2 rounded-lg p-1.5 pr-2 hover:bg-slate-50"
-                  onClick={() => setProfileMenuOpen((open) => !open)}
-                  type="button"
-                >
-                  {displayUser?.avatarUrl ? (
-                    <img
-                      alt=""
-                      className="size-8 rounded-full object-cover"
-                      src={displayUser.avatarUrl}
-                    />
-                  ) : (
-                    <span className="grid size-8 place-items-center rounded-full bg-[#eff9f1] text-xs font-bold text-[#078841]">
-                      {displayUser?.name.slice(0, 1).toUpperCase() ??
-                        (hasLocalTestAccess ? "T" : "R")}
-                    </span>
-                  )}
-                  <span className="hidden max-w-40 text-left sm:block">
-                    <span className="block max-w-40 truncate text-xs font-semibold text-slate-700">
-                      {displayUser?.name ?? "Local test workspace"}
-                    </span>
-                    <span className="block max-w-40 truncate text-[10px] text-slate-500">
-                      {displayUser?.email ??
-                        (hasLocalTestAccess ? "Local-only access" : "Test workspace")}
-                    </span>
-                  </span>
-                  <ChevronDown aria-hidden="true" className="size-4 text-slate-400" />
-                </button>
-                {profileMenuOpen && (
-                  <div
-                    className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
-                    role="menu"
-                  >
-                    <p className="truncate px-3 py-2 text-xs font-semibold text-slate-700">
-                      {displayUser?.name ?? "Local test workspace"}
-                    </p>
-                    <p className="truncate px-3 pb-2 text-xs text-slate-500">
-                      {displayUser?.email ??
-                        (hasLocalTestAccess
-                          ? "Local-only access · not a Google session"
-                          : "Test workspace")}
-                    </p>
-                    <button
-                      className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        void handleLogout();
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      {hasLocalTestAccess && !displayUser
-                        ? "Exit local test workspace"
-                        : "Sign out"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-7 sm:py-7">
+        <main
+          className={`mx-auto max-w-[1600px] ${isCompactListPage ? "px-3 py-3 sm:px-5 sm:py-3" : "px-4 py-5 sm:px-7 sm:py-7"}`}
+        >
           <Outlet />
         </main>
       </div>

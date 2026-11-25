@@ -54,15 +54,20 @@ export function EmailDetailsPage() {
   const timestamp = isSent ? email.sentAt : email.scheduledAt;
 
   return (
-    <article className="mx-auto max-w-[920px]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <Link
-          className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#078841]"
-          to={listPath(email, previousPath)}
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Back to {isSent ? "Sent" : "Scheduled"}
-        </Link>
+    <article className="details-page mx-auto w-full max-w-[1000px] px-4 sm:px-7">
+      <div className="details-header flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            aria-label={`Back to ${isSent ? "Sent" : "Scheduled"}`}
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-[#078841]"
+            to={listPath(email, previousPath)}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4" />
+          </Link>
+          <h1 className="min-w-0 break-words text-[18px] font-medium leading-6 text-slate-900">
+            {email.subject}
+          </h1>
+        </div>
         <div aria-label="Email actions" className="flex items-center gap-1">
           <button
             aria-label={starred ? "Remove local-only star" : "Add local-only star"}
@@ -98,10 +103,7 @@ export function EmailDetailsPage() {
         </div>
       </div>
 
-      <h2 className="mt-6 break-words text-[24px] font-semibold leading-8 tracking-tight text-slate-900">
-        {email.subject}
-      </h2>
-      <div className="mt-5 flex flex-wrap items-start justify-between gap-5">
+      <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <span
             aria-hidden="true"

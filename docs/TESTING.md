@@ -53,28 +53,45 @@ The verification scripts use isolated synthetic fixtures and clean only their ow
 
 Phase 5's 5 ms interval is a verifier-only override; normal configured simulated pacing remains at least ten seconds. These load tests are not sent through SMTP.
 
-## Browser end-to-end verification
+## Phases 18–19 browser and visual verification
 
-The local UI was opened at `http://localhost:5173`, matching the configured CORS origin. The test scheduled one fictional email through the compose form; the API returned HTTP `201` and exactly one schedule POST was observed. After the simulated worker was restarted to load the updated source, the job reached `SENT` with one successful `SendAttempt`, ordered scheduled/sent timestamps, a synthetic `simulated-…` message ID, and no Ethereal preview URL.
+The seven static references were individually compared with fresh captures from the running application at a 1440 × 900 CSS viewport. Captures are stored separately under [docs/phase18-19-screenshots/](./phase18-19-screenshots/) and do not overwrite or include the private design-reference files.
 
-The UI search, sender and status filters, desktop/tablet/mobile layout widths, local workspace exit, Slack-disabled state, and Google OAuth-not-configured state were checked. At viewport widths 1440, 768, and 390 CSS pixels, the document did not overflow horizontally.
+| Reference state | Observed application result and remaining difference |
+| --- | --- |
+| `01-login.png` | Centered bordered card, green actions, disabled email/password fields, and compact local access. Local-test/OAuth status copy makes the card taller than the static reference; Google sign-in remains disabled while unconfigured. |
+| `02-compose-recipients.png` | Standalone horizontal From/To/Subject layout and green fictional-recipient chips. Sender and recipients are local test data, not the reference's identities. |
+| `03-compose-email.png` | Full-width editor, compact toolbar, and browser-local image preview. Rich-text controls are explicitly unavailable and the preview is neither uploaded nor attached to the backend record. |
+| `04-send-later.png` | Compact popover with a local-time field, vertical presets, and Cancel/Done actions. Timezone conversion and future-date validation remain unchanged. |
+| `05-email-details.png` | Standalone subject, sender/avatar, recipient, time, and safely rendered plain-text body. Sender addresses remain privacy-protected; no attachment record is fabricated and unsupported archive/delete actions remain disabled. |
+| `06-sent-emails.png` | Compact neutral status rows use backend data and show the two preserved Ethereal test sends. Static reference counts/content are not reused. |
+| `07-scheduled-emails.png` | Compact recipient/status/subject/preview rows and orange schedule indicators use real backend responses. The screenshot contains two fictional, temporary visual fixtures, which were removed immediately afterward; current scheduled count is zero. |
 
-The first two temporary browser jobs exposed a guard mismatch: the worker allowed an Ethereal-tagged sender in simulated mode, while the simulated transport rejected it. The transport guard was aligned with the worker's existing test-sender policy and covered by the focused regression tests. Those two pre-fix jobs and the successful post-fix job were each verified against their exact synthetic IDs, then removed with their associated campaigns, attempts, outbox events, queue jobs, and search documents. No pre-existing data was removed.
+This visual comparison is not a claim of pixel-perfect matching. The reference screenshots contain different example content and exact fonts/assets that are not available as editable Figma resources.
 
-After cleanup, PostgreSQL contained the two original Phase 4.1 sent records, zero test failures, and no Phase 14 browser jobs. Reindexing found no stale local-test search documents. The queue was healthy and empty. The screenshot captured during verification shows only the local login/configuration state.
+Browser flows verified against the real local UI/backend:
 
-## Phase 16–17 UI verification
+- Local test login, Scheduled landing page, profile-menu logout, and protected-route redirect.
+- Search by fictional recipient, status filtering, refresh, and details navigation. Pagination is also covered by the frontend regression test and Phase 7 backend verifier.
+- Fictional-recipient rejection, local image-preview behavior, and Send Later presets; Escape closes the picker. The final screenshot capture did not submit another schedule.
+- Google and Slack OAuth disabled/unconfigured states. No external OAuth request was made.
+- No horizontal overflow at 768px and 390px on login, Scheduled, Sent, compose, and details routes; desktop captures use 1440 × 900 CSS pixels.
+- After screenshot capture, the exact two `SCHEDULED` jobs were checked against their fixture subject, body, recipients, owner, campaign, zero attempts, and delayed BullMQ payloads. Only those two jobs, their one campaign, four related outbox events, queue entries, and search documents were removed. The database then had zero scheduled jobs and still had the two original Sent records; the queue had zero waiting/active/delayed/prioritized jobs.
+- `/api/health` returned `OK`; the local database and Redis/BullMQ queue were healthy, and Elasticsearch reported healthy with its expected single-node `yellow` cluster status. No worker was started for the screenshot pass, and no delivery occurred.
 
-The redesign was checked against the seven static design-reference PNGs at a desktop 1440 × 900 CSS viewport. The browser was also checked at tablet and mobile widths; no horizontal overflow was observed. Actual application screenshots are retained under `docs/ui-screenshots/` for login, compose recipient, compose email, send-later, email details, Sent, and Scheduled states.
+## Functional, dependency, and security checks
 
-Final checks covered login/logout behavior, protected routes, sidebar navigation, dynamic counts, search/filter/refresh/pagination, send-later presets, recipient and schedule validation, plain-text details, disabled unsupported actions, and 11 focused Vitest regression tests. The two temporary UI fixture records were removed and the search projection was reconciled back to the two original Ethereal sent records.
+The requested database, scheduler, Phase 5–9, simulated-email, typecheck, build, frontend test, lint, and npm audit commands passed. Backend and frontend dependency audits each reported zero known advisories. The actual command list is recorded above.
 
-The final frontend lint, typecheck, test, and build commands passed. The final backend typecheck/build and all requested database, scheduler, Phase 5–9, and simulated transport verifiers passed. The final security review found no actionable vulnerabilities in the reviewed UI/backend changes.
+The repository review confirmed that real `.env` files remain ignored, the seven private reference images are excluded by `/design-reference/`, and generated application captures contain fictional test content. No OAuth, SMTP, or Slack credentials were added to source. Existing owner isolation, exact `example.com` recipient restrictions, five-recipient cap, minimum delays, sender hourly limits, loopback-only local test API, and disabled unconfigured authentication were preserved.
+
+No separate exploitability audit was performed for this visual pass; the checks above cover the requested repository hygiene, existing security safeguards, and dependency advisories.
 
 ## Limitations
 
-- Google and Slack OAuth credentials are not configured; real OAuth provider flows were not exercised.
-- The final browser delivery used simulated delivery, not Ethereal SMTP. Existing Ethereal test records were preserved.
-- No production deployment, real-recipient delivery, or public-network exposure was tested.
-- Fonts and exact original assets may differ because no editable Figma source or downloadable font assets were supplied.
-- Archive/delete controls are disabled rather than connected to destructive operations.
+- Google and Slack OAuth credentials are not configured; live provider flows were not exercised.
+- Screenshots use two temporary fictional schedule records and two existing Ethereal Sent records; the temporary schedule data was removed after capture.
+- Simulated delivery does not use SMTP. The Ethereal path is a fake-SMTP test integration and does not send to real inboxes.
+- No production deployment, public-network exposure, or real-recipient delivery was tested.
+- Fonts and exact assets differ because no editable Figma source or downloadable font assets were supplied.
+- Rich-text editing, attachment upload, and archive/delete actions remain unsupported.
