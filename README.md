@@ -11,7 +11,7 @@ I built this project using React, Express.js, PostgreSQL, Redis, BullMQ, and Ela
 - **Live Frontend:** https://reachinbox-email-scheduler-omega-amber.vercel.app
 - **Live Backend:** https://reachinbox-api-8fkq.onrender.com
 - **GitHub Repository:** https://github.com/SandhyaDhakad123/reachinbox-email-scheduler
-- **Demo Video:** Add demo video link here
+- **Demo Video:** https://drive.google.com/file/d/1WPFKY00MDQH-p8rLY9DS2bn5FoWzosL7/view?usp=drive_link
 
 The frontend is deployed on Vercel, and the backend is deployed on Render. Hosted API connectivity and Google authentication have been manually tested.
 
