@@ -7,7 +7,7 @@ I used BullMQ and Redis to handle background jobs and PostgreSQL to keep schedul
 ## Project Links
 
 - **Live Frontend:** [Add frontend URL here]
-- **Live Backend:** [Add backend URL here]
+- **Live Backend:** https://reachinbox-api-8fkq.onrender.com
 - **Demo Video:** [Add demo video URL here]
 
 The local application is available at `http://localhost:5173`, with the API running at `http://localhost:4000`. Full hosted backend operation and hosted OAuth still need to be verified.
