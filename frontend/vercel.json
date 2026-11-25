@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://reachinbox-api.onrender.com/api/:path*"
+      "destination": "https://reachinbox-api-8fkq.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",
