@@ -104,8 +104,21 @@ describe("application routes", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("renders the login page immediately at the root while checking the session", () => {
+    vi.spyOn(authenticationService, "currentUser").mockReturnValue(
+      new Promise(() => {}),
+    );
+
+    renderApp("/");
+
+    expect(screen.getByRole("heading", { name: "Login" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "Checking your session" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("redirects unauthenticated visitors to the local sign-in page", async () => {
-    renderApp();
+    renderApp("/scheduled");
 
     expect(
       await screen.findByRole("heading", { name: "Login" }),
