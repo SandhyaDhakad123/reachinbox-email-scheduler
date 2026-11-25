@@ -10,17 +10,19 @@ import {
   connectDatabase,
   disconnectDatabase,
 } from "./config/prisma";
-import { createEmailWorker } from "./workers/email.worker";
+import {
+  startEmailWorker,
+  stopEmailWorker,
+} from "./workers/email-worker-runtime";
 import { errorMessage } from "./utils/safe-error";
 
-const worker = createEmailWorker();
 let shutdownStarted = false;
 
 async function closeWorkerDependencies(): Promise<void> {
   const errors: unknown[] = [];
 
   for (const close of [
-    () => worker.close(),
+    stopEmailWorker,
     closeRedisConnections,
     disconnectDatabase,
   ]) {
@@ -55,7 +57,7 @@ async function shutdown(signal: NodeJS.Signals): Promise<void> {
 async function startWorker(): Promise<void> {
   try {
     await connectDatabase();
-    await worker.waitUntilReady();
+    await startEmailWorker();
     console.info(
       `[email-worker] ${getEmailDeliveryMode()} worker is ready with concurrency ${getWorkerConcurrency()}.`,
     );

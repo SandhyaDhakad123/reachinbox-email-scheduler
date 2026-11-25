@@ -13,8 +13,17 @@ import {
 import {
   closeElasticsearchClient,
 } from "./config/elasticsearch";
-import { isLocalTestApiEnabled } from "./config/runtime";
+import {
+  isLocalTestApiEnabled,
+  shouldRunEmbeddedEmailWorker,
+  getEmailDeliveryMode,
+  getWorkerConcurrency,
+} from "./config/runtime";
 import { emailQueue } from "./queues/email.queue";
+import {
+  startEmailWorker,
+  stopEmailWorker,
+} from "./workers/email-worker-runtime";
 import {
   ensureEmailSearchIndex,
   verifyElasticsearchConnection,
@@ -44,6 +53,7 @@ async function closeDependencies(): Promise<void> {
     stopEmailSearchOutboxPublisher,
     stopSlackNotificationPublisher,
     stopOutboxPublisher,
+    stopEmailWorker,
     () => emailQueue.close(),
     closeRedisConnections,
     disconnectDatabase,
@@ -95,11 +105,19 @@ const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
 
 const startServer = async (): Promise<void> => {
   try {
+    const runEmbeddedWorker = shouldRunEmbeddedEmailWorker();
     await connectDatabase();
     await connectRedis(redisConnection);
     await startOutboxPublisher();
     await startEmailSearchOutboxPublisher();
     await startSlackNotificationPublisher();
+
+    if (runEmbeddedWorker) {
+      await startEmailWorker();
+      console.info(
+        `[email-worker] Embedded ${getEmailDeliveryMode()} worker is ready with concurrency ${getWorkerConcurrency()}.`,
+      );
+    }
 
     void verifyElasticsearchConnection()
       .then(() => ensureEmailSearchIndex())

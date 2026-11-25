@@ -22,6 +22,20 @@ export function isLocalTestApiEnabled(
   );
 }
 
+export function shouldRunEmbeddedEmailWorker(
+  environment: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const value = environment.RUN_EMAIL_WORKER;
+  if (value === undefined || value === "false") {
+    return false;
+  }
+  if (value === "true") {
+    return true;
+  }
+
+  throw new Error("RUN_EMAIL_WORKER must be true or false.");
+}
+
 export function readPositiveInteger(
   name: string,
   defaultValue: number,

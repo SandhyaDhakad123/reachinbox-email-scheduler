@@ -9,11 +9,17 @@ services:
     buildCommand: npm ci && npm run prisma:generate && npm run build
     startCommand: npm run db:deploy && npm start
     healthCheckPath: /api/health
-    envVars: &backend-env
+    envVars:
       - key: NODE_ENV
         value: production
       - key: EMAIL_DELIVERY_MODE
         value: simulated
+      - key: EMAIL_WORKER_CONCURRENCY
+        value: "1"
+      - key: RUN_EMAIL_WORKER
+        value: "true"
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=320
       - key: LOCAL_TEST_API_ENABLED
         value: "false"
       - key: DATABASE_URL
@@ -55,16 +61,6 @@ services:
         sync: false
       - key: SLACK_NOTIFICATIONS_ENABLED
         value: "false"
-
-  - type: worker
-    name: reachinbox-worker
-    runtime: node
-    rootDir: backend
-    plan: 0.5c-512mb
-    autoDeployTrigger: off
-    buildCommand: npm ci && npm run prisma:generate && npm run build
-    startCommand: npm run db:deploy && npm run worker
-    envVars: *backend-env
 
   - type: keyvalue
     name: reachinbox-redis
